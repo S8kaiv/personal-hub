@@ -1,3 +1,4 @@
+import { XpToastBanner } from '@/components/gamification/xp-toast-banner';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
 import { type BreadcrumbItem } from '@/types';
 
@@ -8,6 +9,7 @@ interface AppLayoutProps {
 
 export default ({ children, breadcrumbs, ...props }: AppLayoutProps) => (
     <AppLayoutTemplate breadcrumbs={breadcrumbs} {...props}>
+        <XpToastBanner />
         {children}
     </AppLayoutTemplate>
 );

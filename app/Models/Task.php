@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Priority;
 use App\Enums\TaskRecurrence;
 use App\Enums\WorkStatus;
+use Carbon\CarbonInterface;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,11 +16,27 @@ class Task extends Model
     /** @use HasFactory<TaskFactory> */
     use HasFactory;
 
-    public const XP_REWARD = 20;
+    public static function xpReward(): int
+    {
+        return (int) config('hub.xp.task');
+    }
+
+    public static function isFutureRecurringDate(TaskRecurrence $recurrence, ?CarbonInterface $dueDate): bool
+    {
+        return $recurrence !== TaskRecurrence::None
+            && $dueDate !== null
+            && $dueDate->copy()->startOfDay()->greaterThan(now()->startOfDay());
+    }
+
+    public function isLockedForCompletion(): bool
+    {
+        return self::isFutureRecurringDate($this->recurrence, $this->due_date);
+    }
 
     protected $fillable = [
         'user_id',
         'subject_id',
+        'assignment_id',
         'title',
         'description',
         'due_date',
@@ -48,5 +65,10 @@ class Task extends Model
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class);
+    }
+
+    public function assignment(): BelongsTo
+    {
+        return $this->belongsTo(Assignment::class);
     }
 }

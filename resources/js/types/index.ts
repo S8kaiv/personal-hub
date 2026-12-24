@@ -24,13 +24,75 @@ export interface NavItem {
 export interface FlashData {
     success: string | null;
     error: string | null;
-    xp: { awarded: boolean; xp: number; leveled_up: boolean; level:number } | null;
+    xp: { awarded: boolean; xp: number; leveled_up: boolean; level: number } | null;
+}
+
+export interface HubConfig {
+    colors: string[];
+    xp: {
+        level_base: number;
+        assignment: number;
+        task: number;
+        study_session: number;
+        exercise: Record<'easy' | 'medium' | 'hard', number>;
+    };
+    study_session: {
+        min_minutes: number;
+        max_minutes: number;
+        default_minutes: number;
+        break_minutes: number;
+        suggestion_limit: number;
+        suggestion_duration_minutes: number;
+        duration_presets: number[];
+    };
+    subjects: {
+        min_weekly_target_minutes: number;
+        max_weekly_target_minutes: number;
+        weekly_target_presets: number[];
+    };
+    assignments: {
+        min_estimated_minutes: number;
+        max_estimated_minutes: number;
+        effort_presets: number[];
+        due_soon_days: number;
+    };
+    habits: {
+        consistency_days: number;
+    };
+    notes: {
+        summary_max_length: number;
+        content_max_length: number;
+        templates: { id: string; label: string; content: string }[];
+    };
+    dashboard: {
+        widget_limit: number;
+        xp_feed_limit: number;
+        summary_days: number;
+    };
+    finance: {
+        default_currency: string;
+        budget_warning_pct: number;
+        max_amount: number;
+        currencies: Record<string, string>;
+        account_templates: { name: string; kind: 'bank' | 'ewallet' | 'cash'; color: string }[];
+    };
+    exercises: {
+        default_batch_size: number;
+        max_batch_size: number;
+        weak_area_threshold_pct: number;
+        difficulty_thresholds: {
+            medium: number;
+            hard: number;
+        };
+        self_ratings: Record<'needs_review' | 'good' | 'mastered', number>;
+    };
 }
 
 export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
+    hub: HubConfig;
     flash: FlashData;
     [key: string]: unknown;
 }
@@ -39,6 +101,7 @@ export interface User {
     id: number;
     name: string;
     email: string;
+    currency_code?: string;
     avatar?: string;
     email_verified_at: string | null;
     created_at?: string;
@@ -54,7 +117,19 @@ export interface Subject {
     id: number;
     name: string;
     color: string;
+    weekly_target_minutes: number | null;
+    is_archived: boolean;
     created_at: string;
+    open_assignments_count: number;
+    overdue_assignments_count: number;
+    open_tasks_count: number;
+    overdue_tasks_count: number;
+    notes_count: number;
+    planned_sessions_count: number;
+    weekly_study_minutes: number;
+    exercise_avg_score: number | null;
+    attempted_exercises_count: number;
+    needs_attention: boolean;
 }
 
 export interface XpLogItem {
@@ -76,3 +151,5 @@ export interface GamificationProgress {
     current_streak: number;
     longest_streak: number;
 }
+
+export * from './productivity';

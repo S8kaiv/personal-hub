@@ -8,13 +8,17 @@ use Database\Factories\AssignmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Assignment extends Model
 {
     /** @use HasFactory<AssignmentFactory> */
     use HasFactory;
 
-    public const XP_REWARD = 50;
+    public static function xpReward(): int
+    {
+        return (int) config('hub.xp.assignment');
+    }
 
     protected $fillable = [
         'user_id',
@@ -22,6 +26,7 @@ class Assignment extends Model
         'title',
         'description',
         'due_at',
+        'estimated_minutes',
         'priority',
         'status',
     ];
@@ -30,6 +35,7 @@ class Assignment extends Model
     {
         return [
             'due_at' => 'datetime',
+            'estimated_minutes' => 'integer',
             'priority' => Priority::class,
             'status' => WorkStatus::class,
             'completed_at' => 'datetime',
@@ -44,5 +50,15 @@ class Assignment extends Model
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class);
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
+    public function studySessions(): HasMany
+    {
+        return $this->hasMany(StudySession::class);
     }
 }

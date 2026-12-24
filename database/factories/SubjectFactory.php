@@ -21,9 +21,9 @@ class SubjectFactory extends Factory
         return [
             'user_id' => User::factory(),
             'name' => fake()->unique()->words(2, true),
-            'color' => fake()->randomElement([
-                '#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
-            ]),
+            'color' => fake()->randomElement(config('hub.colors')),
+            'weekly_target_minutes' => null,
+            'is_archived' => false,
         ];
     }
 }

@@ -43,17 +43,21 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
-                'user' => fn () => $request->user()?->only([
-                    'id',
-                    'name',
-                    'email',
-                    'email_verified_at',
-                    'total_xp',
-                    'current_level',
-                    'current_streak',
-                    'longest_streak',
-                ]),
+                'user' => fn () => $request->user() ? [
+                    ...$request->user()->only([
+                        'id',
+                        'name',
+                        'email',
+                        'email_verified_at',
+                        'total_xp',
+                        'current_level',
+                        'current_streak',
+                        'longest_streak',
+                    ]),
+                    'currency_code' => $request->user()->currency_code ?: config('hub.finance.default_currency'),
+                ] : null,
             ],
+            'hub' => fn () => config('hub'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
