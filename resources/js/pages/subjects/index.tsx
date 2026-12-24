@@ -5,7 +5,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import { harmonizeSubjectColor } from '@/lib/material-theme';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type SharedData, type Subject } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
@@ -26,7 +28,7 @@ import {
 import { type FormEventHandler, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Today', href: '/dashboard' },
     { title: 'Subjects', href: '/subjects' },
 ];
 
@@ -48,6 +50,7 @@ interface SubjectsIndexProps {
 
 export default function SubjectsIndex({ subjects, archivedCount, showArchived, summaryDays }: SubjectsIndexProps) {
     const { hub } = usePage<SharedData>().props;
+    const { theme, isDark } = useAppearance();
     const colorPresets = hub.colors;
     const { min_weekly_target_minutes: minTarget, max_weekly_target_minutes: maxTarget, weekly_target_presets: targetPresets } = hub.subjects;
     const weakThreshold = hub.exercises.weak_area_threshold_pct;
@@ -124,23 +127,24 @@ export default function SubjectsIndex({ subjects, archivedCount, showArchived, s
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Subjects" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight">Subjects</h1>
-                        <p className="text-muted-foreground text-sm">
-                            Open any subject to view its unified workspace, track weekly study targets, and spot weak areas.
+                        <p className="eyebrow-mono text-muted-foreground">Learn</p>
+                        <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Subjects</h1>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            Open any subject for its unified workspace. Subject colors harmonize automatically with your theme seed.
                         </p>
                     </div>
                     {(archivedCount > 0 || showArchived) && (
-                        <Button type="button" variant="outline" size="sm" onClick={toggleShowArchived}>
-                            {showArchived ? 'Hide Archived' : `Show Archived (${archivedCount})`}
+                        <Button type="button" variant="secondary" size="sm" onClick={toggleShowArchived}>
+                            {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
                         </Button>
                     )}
                 </div>
 
-                <div className="grid items-start gap-6 lg:grid-cols-3">
-                    <Card className="lg:col-span-1">
+                <div className="grid items-start gap-5 lg:grid-cols-12">
+                    <Card className="lg:col-span-4">
                         <CardHeader>
                             <CardTitle>Add Subject</CardTitle>
                             <CardDescription>Group assignments, tasks, notes, study sessions, and drills.</CardDescription>
@@ -222,7 +226,7 @@ export default function SubjectsIndex({ subjects, archivedCount, showArchived, s
                         </CardContent>
                     </Card>
 
-                    <div className="space-y-4 lg:col-span-2">
+                    <div className="space-y-4 lg:col-span-8">
                         {subjects.length === 0 ? (
                             <Card>
                                 <CardContent className="py-10 text-center">
@@ -237,26 +241,32 @@ export default function SubjectsIndex({ subjects, archivedCount, showArchived, s
                                     const target = subject.weekly_target_minutes;
                                     const targetPct =
                                         target && target > 0 ? Math.min(100, Math.round((subject.weekly_study_minutes / target) * 100)) : null;
+                                    const tones = harmonizeSubjectColor(subject.color, theme.seed, isDark, theme.harmonize);
 
                                     return (
                                         <Card
                                             key={subject.id}
                                             className={cn(
-                                                'flex flex-col justify-between overflow-hidden border-l-4 transition-colors',
+                                                'hover-lift flex flex-col justify-between overflow-hidden',
                                                 subject.is_archived && 'opacity-70',
                                             )}
-                                            style={{ borderLeftColor: subject.color }}
                                         >
                                             <CardHeader className="space-y-2 pb-3">
                                                 <div className="flex items-start justify-between gap-2">
-                                                    <div className="min-w-0 space-y-1">
-                                                        <Link
-                                                            href={route('subjects.show', subject.id)}
-                                                            className="block truncate text-base font-semibold hover:underline"
-                                                        >
-                                                            {subject.name}
-                                                        </Link>
-                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                    <div className="flex min-w-0 items-start gap-2.5">
+                                                        <span
+                                                            className="mt-1 size-3 shrink-0 rounded-full"
+                                                            style={{ backgroundColor: tones.color }}
+                                                            aria-hidden="true"
+                                                        />
+                                                        <div className="min-w-0 space-y-1">
+                                                            <Link
+                                                                href={route('subjects.show', subject.id)}
+                                                                className="block truncate text-base font-semibold hover:underline"
+                                                            >
+                                                                {subject.name}
+                                                            </Link>
+                                                            <div className="flex flex-wrap items-center gap-1.5">
                                                             {subject.is_archived && (
                                                                 <Badge variant="outline" className="text-[11px]">
                                                                     Archived
@@ -285,6 +295,7 @@ export default function SubjectsIndex({ subjects, archivedCount, showArchived, s
                                                                     {subject.exercise_avg_score}% mastery
                                                                 </Badge>
                                                             )}
+                                                            </div>
                                                         </div>
                                                     </div>
 
@@ -338,10 +349,10 @@ export default function SubjectsIndex({ subjects, archivedCount, showArchived, s
                                                         </span>
                                                     </div>
                                                     {targetPct !== null && (
-                                                        <div className="bg-secondary h-1.5 w-full overflow-hidden rounded-full">
+                                                        <div className="surface-track h-1.5 w-full overflow-hidden rounded-full">
                                                             <div
-                                                                className="h-full transition-all duration-300"
-                                                                style={{ width: `${targetPct}%`, backgroundColor: subject.color }}
+                                                                className="h-full rounded-full transition-[width] duration-200 ease-[var(--ease-out)]"
+                                                                style={{ width: `${targetPct}%`, backgroundColor: tones.color }}
                                                             />
                                                         </div>
                                                     )}

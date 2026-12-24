@@ -297,7 +297,7 @@ export function NoteEditor({
     };
 
     return (
-        <div className="border-input bg-background focus-within:ring-ring overflow-hidden rounded-md border focus-within:ring-2 focus-within:ring-offset-2">
+        <div className="border-input bg-background overflow-hidden rounded-xl border transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
             <div className="bg-muted/40 flex flex-wrap items-center gap-0.5 border-b p-1" role="toolbar" aria-label="Note formatting">
                 <Button
                     type="button"

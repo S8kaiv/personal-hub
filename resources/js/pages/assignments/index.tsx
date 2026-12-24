@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -23,17 +24,17 @@ import {
     type WorkFilters,
     type WorkStatus,
 } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, CalendarClock, CheckCircle2, Clock, ListChecks, Pencil, Plus, RotateCcw, Search, Timer, Trash2, X } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, ListChecks, Pencil, Plus, RotateCcw, Timer, Trash2, X } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
-    { title: 'Assignments', href: '/assignments' },
+    { title: 'Today', href: '/dashboard' },
+    { title: 'Planner · Assignments', href: '/assignments' },
 ];
 
 const TEXTAREA_CLASS =
-    'border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[80px] w-full rounded-md border px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
+    'border-input bg-background placeholder:text-muted-foreground/80 flex min-h-[84px] w-full rounded-xl border px-3.5 py-2.5 text-base transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
 
 function defaultNextHourInput(): string {
     const next = new Date();
@@ -295,18 +296,38 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Assignments" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Assignments</h1>
-                    <p className="text-muted-foreground text-sm">
-                        Break coursework into deliverable steps, block focused study time, and finish before deadlines for{' '}
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{hub.xp.assignment} XP</span>.
-                    </p>
+            <Head title="Planner · Assignments" />
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                    <div>
+                        <p className="eyebrow-mono text-muted-foreground">Planner</p>
+                        <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Assignments</h1>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            Break coursework into steps, block study time, and finish before deadlines for{' '}
+                            <span
+                                className="rounded-full px-2 py-0.5 text-xs font-bold"
+                                style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
+                            >
+                                +{hub.xp.assignment} XP
+                            </span>
+                        </p>
+                    </div>
+                    <div className="surface-track inline-flex self-start rounded-full p-1">
+                        <Link
+                            href={route('tasks.index')}
+                            prefetch
+                            className="text-muted-foreground hover:text-foreground rounded-full px-4 py-1.5 text-xs font-semibold"
+                        >
+                            Tasks
+                        </Link>
+                        <span className="bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] rounded-full px-4 py-1.5 text-xs font-semibold">
+                            Assignments
+                        </span>
+                    </div>
                 </div>
 
-                <div className="grid items-start gap-6 lg:grid-cols-3">
-                    <Card className="lg:col-span-1">
+                <div className="grid items-start gap-5 lg:grid-cols-12">
+                    <Card className="lg:col-span-4">
                         <CardHeader>
                             <CardTitle>New Assignment</CardTitle>
                             <CardDescription>Add a deadline, estimated effort, priority, and subject.</CardDescription>
@@ -430,7 +451,7 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                         </CardContent>
                     </Card>
 
-                    <Card className="lg:col-span-2">
+                    <Card className="lg:col-span-8">
                         <CardHeader className="space-y-4">
                             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                                 <div>
@@ -445,17 +466,14 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                 )}
                             </div>
 
-                            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-                                <div className="relative sm:col-span-2 xl:col-span-1">
-                                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                                    <Input
-                                        value={searchInput}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
-                                        placeholder="Search title..."
-                                        className="pl-9"
-                                        aria-label="Search assignments"
-                                    />
-                                </div>
+                            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
+                                <SearchInput
+                                    value={searchInput}
+                                    onValueChange={handleSearchChange}
+                                    placeholder="Search assignments…"
+                                    containerClassName="sm:col-span-2 xl:col-span-1"
+                                    aria-label="Search assignments"
+                                />
 
                                 <Select value={filters.status || 'all'} onValueChange={(v) => applyFilters({ status: v === 'all' ? '' : v })}>
                                     <SelectTrigger aria-label="Filter by status">

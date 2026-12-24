@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import { SwipeableRow } from '@/components/motion';
 import { PriorityBadge } from '@/components/productivity/priority-badge';
 import { SubjectPill } from '@/components/productivity/subject-pill';
 import { Badge } from '@/components/ui/badge';
@@ -8,8 +9,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import { harmonizeSubjectColor } from '@/lib/material-theme';
 import { cn } from '@/lib/utils';
 import {
     type BreadcrumbItem,
@@ -23,7 +27,7 @@ import {
     type TaskViewTab,
     type WorkStatus,
 } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Calendar,
@@ -35,17 +39,16 @@ import {
     Pencil,
     Plus,
     Repeat,
-    Search,
-    Sparkles,
     Sun,
     Trash2,
+    TrendingUp,
     X,
 } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
-    { title: 'Today & Habits', href: '/tasks' },
+    { title: 'Today', href: '/dashboard' },
+    { title: 'Planner · Tasks', href: '/tasks' },
 ];
 
 const RECURRENCE_LABELS: Record<Exclude<TaskRecurrence, 'none'>, string> = {
@@ -94,6 +97,7 @@ interface TasksIndexProps {
 
 export default function TasksIndex({ tasks, subjects, filters, counts, consistencyDays }: TasksIndexProps) {
     const { hub } = usePage<SharedData>().props;
+    const { theme, isDark } = useAppearance();
     const todayYmd = todayLocalYmd();
     const activeView = filters.view;
 
@@ -258,36 +262,57 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Today & Habits" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Today &amp; Habits</h1>
-                    <p className="text-muted-foreground text-sm">
-                        Quick-capture daily actions, triage your Inbox into Today, and track habit consistency for{' '}
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{hub.xp.task} XP</span>.
-                    </p>
+            <Head title="Planner · Tasks & Habits" />
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                    <div>
+                        <p className="eyebrow-mono text-muted-foreground">Planner</p>
+                        <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Tasks &amp; Habits</h1>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            Quick-capture daily actions, triage Inbox into Today, and build habits for{' '}
+                            <span
+                                className="rounded-full px-2 py-0.5 text-xs font-bold"
+                                style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
+                            >
+                                +{hub.xp.task} XP
+                            </span>
+                        </p>
+                    </div>
+
+                    <div className="surface-track inline-flex self-start rounded-full p-1">
+                        <span className="bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] rounded-full px-4 py-1.5 text-xs font-semibold">
+                            Tasks
+                        </span>
+                        <Link
+                            href={route('assignments.index')}
+                            prefetch
+                            className="text-muted-foreground hover:text-foreground rounded-full px-4 py-1.5 text-xs font-semibold"
+                        >
+                            Assignments
+                        </Link>
+                    </div>
                 </div>
 
                 <Card>
                     <CardContent className="pt-5">
                         <form onSubmit={handleQuickCapture} className="space-y-3">
-                            <div className="flex flex-col gap-2 sm:flex-row">
+                            <div className="surface-tile flex flex-col gap-2 rounded-2xl border border-input p-2 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:flex-row sm:items-center sm:rounded-full sm:pl-4">
                                 <Input
                                     value={captureForm.data.title}
                                     onChange={(e) => captureForm.setData('title', e.target.value)}
                                     placeholder={
                                         captureForm.data.recurrence !== 'none'
-                                            ? 'Add a recurring habit (e.g., Solve 1 LeetCode problem)...'
-                                            : 'Quick-capture an action and press Enter...'
+                                            ? 'Add a recurring habit (e.g., Solve 1 problem daily)…'
+                                            : 'Quick-capture an action and press Enter…'
                                     }
                                     maxLength={160}
-                                    className="h-10 flex-1"
+                                    className="h-9 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
                                     aria-label="Quick capture action or habit"
                                     required
                                 />
-                                <Button type="submit" disabled={captureForm.processing || !captureForm.data.title.trim()} className="h-10 shrink-0">
-                                    <Plus className="mr-1.5 size-4" />
-                                    {captureForm.data.recurrence !== 'none' ? 'Add Habit' : 'Capture'}
+                                <Button type="submit" disabled={captureForm.processing || !captureForm.data.title.trim()} className="shrink-0">
+                                    <Plus className="size-4" />
+                                    {captureForm.data.recurrence !== 'none' ? 'Add habit' : 'Capture'}
                                 </Button>
                             </div>
                             <InputError message={captureForm.errors.title} />
@@ -300,7 +325,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                             type="button"
                                             size="sm"
                                             variant={captureForm.data.recurrence === opt.value ? 'secondary' : 'outline'}
-                                            className="h-7 px-2.5 text-xs"
+                                            className="h-7 px-3 text-xs"
                                             onClick={() =>
                                                 captureForm.setData({
                                                     ...captureForm.data,
@@ -309,7 +334,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                 })
                                             }
                                         >
-                                            {opt.value !== 'none' && <Repeat className="mr-1 size-3" />}
+                                            {opt.value !== 'none' && <Repeat className="size-3" />}
                                             {opt.label}
                                         </Button>
                                     ))}
@@ -321,20 +346,20 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                             type="button"
                                             size="sm"
                                             variant={captureForm.data.schedule_today ? 'secondary' : 'outline'}
-                                            className="h-7 px-2.5 text-xs"
+                                            className="h-7 px-3 text-xs"
                                             onClick={() => captureForm.setData('schedule_today', true)}
                                         >
-                                            <Sun className="mr-1 size-3" />
+                                            <Sun className="size-3" />
                                             Today
                                         </Button>
                                         <Button
                                             type="button"
                                             size="sm"
                                             variant={!captureForm.data.schedule_today ? 'secondary' : 'outline'}
-                                            className="h-7 px-2.5 text-xs"
+                                            className="h-7 px-3 text-xs"
                                             onClick={() => captureForm.setData('schedule_today', false)}
                                         >
-                                            <Inbox className="mr-1 size-3" />
+                                            <Inbox className="size-3" />
                                             Inbox
                                         </Button>
                                     </div>
@@ -344,7 +369,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                     value={captureForm.data.subject_id || 'none'}
                                     onValueChange={(v) => captureForm.setData('subject_id', v === 'none' ? '' : v)}
                                 >
-                                    <SelectTrigger className="h-7 w-[160px] text-xs" aria-label="Link subject">
+                                    <SelectTrigger className="h-7 w-[160px] rounded-full text-xs" aria-label="Link subject">
                                         <SelectValue placeholder="No subject" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -362,7 +387,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                         value={captureForm.data.description}
                                         onChange={(e) => captureForm.setData('description', e.target.value)}
                                         placeholder="Trigger cue (e.g., After morning coffee)"
-                                        className="h-7 max-w-xs text-xs"
+                                        className="h-7 max-w-xs rounded-full text-xs"
                                         maxLength={200}
                                         aria-label="Habit trigger cue"
                                     />
@@ -381,44 +406,45 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                     const active = activeView === tab.id;
 
                                     return (
-                                        <Button
+                                        <button
                                             key={tab.id}
                                             type="button"
                                             role="tab"
                                             aria-selected={active}
-                                            size="sm"
-                                            variant={active ? 'default' : 'outline'}
                                             onClick={() => switchView(tab.id)}
+                                            className={cn(
+                                                'pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
+                                                active
+                                                    ? 'bg-primary text-primary-foreground'
+                                                    : 'surface-tile text-muted-foreground hover:text-foreground',
+                                            )}
                                         >
-                                            <Icon className="mr-1.5 size-3.5" />
+                                            <Icon className="size-3.5" />
                                             {tab.label}
                                             <span
                                                 className={cn(
-                                                    'ml-1.5 rounded-full px-1.5 py-0.5 text-[11px] leading-none font-semibold',
-                                                    active ? 'bg-primary-foreground/20' : 'bg-muted text-muted-foreground',
+                                                    'tabular-num rounded-full px-1.5 py-0.5 text-[10.5px] leading-none',
+                                                    active ? 'bg-primary-foreground/20' : 'surface-track',
                                                 )}
                                             >
                                                 {tab.count}
                                             </span>
-                                        </Button>
+                                        </button>
                                     );
                                 })}
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
-                                <div className="relative w-full sm:w-52">
-                                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                                    <Input
-                                        value={searchInput}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
-                                        placeholder="Filter list..."
-                                        className="h-9 pl-9 text-sm"
-                                        aria-label="Search actions"
-                                    />
-                                </div>
+                                <SearchInput
+                                    value={searchInput}
+                                    onValueChange={handleSearchChange}
+                                    placeholder="Filter list…"
+                                    containerClassName="h-9 w-full sm:w-56"
+                                    aria-label="Search actions"
+                                />
 
                                 <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
-                                    <SelectTrigger className="h-9 w-[165px]" aria-label="Filter by subject">
+                                    <SelectTrigger className="h-9 w-[165px] rounded-full" aria-label="Filter by subject">
                                         <SelectValue placeholder="All Subjects" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -433,7 +459,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
 
                                 {hasListFilters && (
                                     <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                                        <X className="mr-1 size-3.5" />
+                                        <X className="size-3.5" />
                                         Clear
                                     </Button>
                                 )}
@@ -453,171 +479,200 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                 {hasListFilters ? 'No items match your current filter.' : emptyCopy[activeView]}
                             </p>
                         ) : (
-                            <ul className="space-y-2.5">
+                            <ul className="space-y-2">
                                 {tasks.map((task) => {
                                     const completed = task.status === 'completed';
                                     const overdue = isTaskOverdue(task, todayYmd);
                                     const locked = isRecurringLocked(task, todayYmd);
                                     const isHabit = task.recurrence !== 'none';
+                                    const barColor = task.subject
+                                        ? harmonizeSubjectColor(task.subject.color, theme.seed, isDark, theme.harmonize).color
+                                        : 'var(--md-outline-variant)';
 
                                     return (
-                                        <li
-                                            key={task.id}
-                                            className={cn(
-                                                'flex items-start justify-between gap-3 rounded-lg border p-3.5 transition-colors',
-                                                overdue ? 'border-rose-500/45 bg-rose-500/5' : completed ? 'bg-muted/30 opacity-80' : 'bg-card',
-                                            )}
-                                        >
-                                            <div className="flex min-w-0 flex-1 items-start gap-3">
-                                                <Checkbox
-                                                    checked={completed}
-                                                    disabled={locked}
-                                                    onCheckedChange={(checked) => handleToggleComplete(task, checked === true)}
-                                                    className="mt-0.5"
-                                                    title={locked ? `Unlocks on ${formatDueDate(task.due_date)}` : undefined}
-                                                    aria-label={
-                                                        locked
-                                                            ? `"${task.title}" unlocks on ${formatDueDate(task.due_date)}`
-                                                            : `Mark "${task.title}" as ${completed ? 'incomplete' : 'completed'}`
-                                                    }
-                                                />
-
-                                                <div className="min-w-0 flex-1 space-y-1.5">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span className={cn('font-medium', completed && 'text-muted-foreground line-through')}>
-                                                            {task.title}
-                                                        </span>
-
-                                                        {isHabit && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300"
-                                                            >
-                                                                <Repeat className="mr-1 size-3" />
-                                                                {RECURRENCE_LABELS[task.recurrence as Exclude<TaskRecurrence, 'none'>]}
-                                                            </Badge>
-                                                        )}
-
-                                                        {locked && (
-                                                            <Badge variant="outline" className="text-muted-foreground text-xs">
-                                                                <Lock className="mr-1 size-3" />
-                                                                Unlocks {formatDueDate(task.due_date)}
-                                                            </Badge>
-                                                        )}
-
-                                                        {overdue && (
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                                                            >
-                                                                <AlertTriangle className="mr-1 size-3" />
-                                                                Overdue
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-
-                                                    {task.description && (
-                                                        <p className="text-muted-foreground text-xs">
-                                                            {isHabit && <span className="font-medium">Cue: </span>}
-                                                            {task.description}
-                                                        </p>
+                                        <li key={task.id}>
+                                            <SwipeableRow
+                                                disabled={completed || locked}
+                                                onComplete={() => handleToggleComplete(task, true)}
+                                                completeLabel={`+${hub.xp.task} XP`}
+                                            >
+                                                <div
+                                                    className={cn(
+                                                        'flex items-start justify-between gap-3 rounded-2xl border p-3.5',
+                                                        completed ? 'surface-tile opacity-75' : 'bg-card',
                                                     )}
+                                                    style={
+                                                        overdue
+                                                            ? {
+                                                                  borderColor: 'var(--md-error)',
+                                                                  backgroundColor: 'color-mix(in srgb, var(--md-error-container) 28%, var(--card))',
+                                                              }
+                                                            : undefined
+                                                    }
+                                                >
+                                                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                                                        <span
+                                                            className="mt-0.5 h-8 w-1 shrink-0 rounded-full"
+                                                            style={{ backgroundColor: barColor }}
+                                                            aria-hidden="true"
+                                                        />
 
-                                                    {isHabit && task.habit_consistency && activeView === 'habits' && (
-                                                        <div className="max-w-sm space-y-1 pt-0.5">
-                                                            <div className="text-muted-foreground flex items-center justify-between text-[11px]">
-                                                                <span className="inline-flex items-center gap-1">
-                                                                    <Sparkles className="size-3" />
-                                                                    {consistencyDays}-day consistency
+                                                        <Checkbox
+                                                            checked={completed}
+                                                            disabled={locked}
+                                                            onCheckedChange={(checked) => handleToggleComplete(task, checked === true)}
+                                                            className="mt-0.5"
+                                                            title={locked ? `Unlocks on ${formatDueDate(task.due_date)}` : undefined}
+                                                            aria-label={
+                                                                locked
+                                                                    ? `"${task.title}" unlocks on ${formatDueDate(task.due_date)}`
+                                                                    : `Mark "${task.title}" as ${completed ? 'incomplete' : 'completed'}`
+                                                            }
+                                                        />
+
+                                                        <div className="min-w-0 flex-1 space-y-1.5">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span
+                                                                    className={cn(
+                                                                        'text-sm font-semibold tracking-[-0.01em]',
+                                                                        completed && 'text-muted-foreground line-through',
+                                                                    )}
+                                                                >
+                                                                    {task.title}
                                                                 </span>
-                                                                <span className="text-foreground font-medium">
-                                                                    {task.habit_consistency.completions}/{task.habit_consistency.expected} (
-                                                                    {task.habit_consistency.pct}%)
-                                                                </span>
+
+                                                                {isHabit && (
+                                                                    <Badge variant="secondary" className="text-[11px]">
+                                                                        <Repeat className="mr-1 size-3" />
+                                                                        {RECURRENCE_LABELS[task.recurrence as Exclude<TaskRecurrence, 'none'>]}
+                                                                    </Badge>
+                                                                )}
+
+                                                                {locked && (
+                                                                    <Badge variant="outline" className="text-muted-foreground text-xs">
+                                                                        <Lock className="mr-1 size-3" />
+                                                                        Unlocks {formatDueDate(task.due_date)}
+                                                                    </Badge>
+                                                                )}
+
+                                                                {overdue && (
+                                                                    <span
+                                                                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                                        style={{
+                                                                            backgroundColor: 'var(--md-error-container)',
+                                                                            color: 'var(--md-on-error-container)',
+                                                                        }}
+                                                                    >
+                                                                        <AlertTriangle className="size-3" />
+                                                                        Overdue
+                                                                    </span>
+                                                                )}
                                                             </div>
-                                                            <div className="bg-secondary h-1.5 w-full overflow-hidden rounded-full">
-                                                                <div
-                                                                    className="h-full bg-violet-500 transition-all"
-                                                                    style={{ width: `${task.habit_consistency.pct}%` }}
-                                                                />
+
+                                                            {task.description && (
+                                                                <p className="text-muted-foreground text-xs">
+                                                                    {isHabit && <span className="font-semibold">Cue: </span>}
+                                                                    {task.description}
+                                                                </p>
+                                                            )}
+
+                                                            {isHabit && task.habit_consistency && activeView === 'habits' && (
+                                                                <div className="max-w-sm space-y-1 pt-0.5">
+                                                                    <div className="text-muted-foreground flex items-center justify-between text-[11px]">
+                                                                        <span className="inline-flex items-center gap-1">
+                                                                            <TrendingUp className="size-3" />
+                                                                            {consistencyDays}-day consistency
+                                                                        </span>
+                                                                        <span className="text-foreground tabular-num font-semibold">
+                                                                            {task.habit_consistency.completions}/{task.habit_consistency.expected} (
+                                                                            {task.habit_consistency.pct}%)
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="surface-track h-1.5 w-full overflow-hidden rounded-full">
+                                                                        <div
+                                                                            className="bg-primary h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]"
+                                                                            style={{ width: `${task.habit_consistency.pct}%` }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                                                <SubjectPill subject={task.subject} />
+                                                                {task.assignment && (
+                                                                    <Badge variant="outline" className="max-w-48 text-xs">
+                                                                        <ClipboardList className="mr-1 size-3 shrink-0" />
+                                                                        <span className="truncate">{task.assignment.title}</span>
+                                                                    </Badge>
+                                                                )}
+                                                                {task.priority !== 'medium' && <PriorityBadge priority={task.priority} />}
+                                                                {task.due_date && (
+                                                                    <span
+                                                                        className={cn(
+                                                                            'inline-flex items-center gap-1 text-xs',
+                                                                            overdue ? 'text-destructive font-semibold' : 'text-muted-foreground',
+                                                                        )}
+                                                                    >
+                                                                        <Calendar className="size-3" />
+                                                                        {formatDueDate(task.due_date)}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                         </div>
-                                                    )}
+                                                    </div>
 
-                                                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                                        <SubjectPill subject={task.subject} />
-                                                        {task.assignment && (
-                                                            <Badge variant="outline" className="max-w-48 text-xs">
-                                                                <ClipboardList className="mr-1 size-3 shrink-0" />
-                                                                <span className="truncate">{task.assignment.title}</span>
-                                                            </Badge>
-                                                        )}
-                                                        {task.priority !== 'medium' && <PriorityBadge priority={task.priority} />}
-                                                        {task.due_date && (
-                                                            <span
-                                                                className={cn(
-                                                                    'inline-flex items-center gap-1 text-xs',
-                                                                    overdue
-                                                                        ? 'font-medium text-rose-600 dark:text-rose-400'
-                                                                        : 'text-muted-foreground',
-                                                                )}
+                                                    <div className="flex shrink-0 items-center gap-1">
+                                                        {activeView === 'inbox' && !completed && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="secondary"
+                                                                className="h-8 px-3 text-xs"
+                                                                onClick={() => handleSchedule(task, todayYmd)}
                                                             >
-                                                                <Calendar className="size-3.5" />
-                                                                {formatDueDate(task.due_date)}
-                                                            </span>
+                                                                <CalendarCheck2 className="size-3.5" />
+                                                                Do today
+                                                            </Button>
                                                         )}
+
+                                                        {activeView === 'today' && !completed && !isHabit && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="text-muted-foreground h-8 px-2.5 text-xs"
+                                                                onClick={() => handleSchedule(task, null)}
+                                                                title="Defer back to Inbox"
+                                                            >
+                                                                <Inbox className="size-3.5" />
+                                                                Later
+                                                            </Button>
+                                                        )}
+
+                                                        <Button
+                                                            type="button"
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="size-8"
+                                                            onClick={() => openEditModal(task)}
+                                                            aria-label={`Edit ${task.title}`}
+                                                        >
+                                                            <Pencil className="size-3.5" />
+                                                        </Button>
+
+                                                        <Button
+                                                            type="button"
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            className="size-8"
+                                                            onClick={() => handleDelete(task)}
+                                                            aria-label={`Delete ${task.title}`}
+                                                        >
+                                                            <Trash2 className="text-destructive size-3.5" />
+                                                        </Button>
                                                     </div>
                                                 </div>
-                                            </div>
-
-                                            <div className="flex shrink-0 items-center gap-1">
-                                                {activeView === 'inbox' && !completed && (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="secondary"
-                                                        className="h-8 px-2.5 text-xs"
-                                                        onClick={() => handleSchedule(task, todayYmd)}
-                                                    >
-                                                        <CalendarCheck2 className="mr-1 size-3.5" />
-                                                        Do Today
-                                                    </Button>
-                                                )}
-
-                                                {activeView === 'today' && !completed && !isHabit && (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="text-muted-foreground h-8 px-2 text-xs"
-                                                        onClick={() => handleSchedule(task, null)}
-                                                        title="Defer back to Inbox"
-                                                    >
-                                                        <Inbox className="mr-1 size-3.5" />
-                                                        Later
-                                                    </Button>
-                                                )}
-
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => openEditModal(task)}
-                                                    aria-label={`Edit ${task.title}`}
-                                                >
-                                                    <Pencil className="size-4" />
-                                                </Button>
-
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    onClick={() => handleDelete(task)}
-                                                    aria-label={`Delete ${task.title}`}
-                                                >
-                                                    <Trash2 className="text-destructive size-4" />
-                                                </Button>
-                                            </div>
+                                            </SwipeableRow>
                                         </li>
                                     );
                                 })}
@@ -734,7 +789,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                 Cancel
                             </Button>
                             <Button type="submit" disabled={editForm.processing}>
-                                Save Changes
+                                Save changes
                             </Button>
                         </DialogFooter>
                     </form>

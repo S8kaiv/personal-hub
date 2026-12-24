@@ -12,6 +12,7 @@ use App\Services\Finance\QuickFinanceParser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -157,31 +158,42 @@ class FinanceController extends Controller
             ],
         ]);
 
-        $parsed = $parser->parse(
+        $result = $parser->parseMany(
             $request->user(),
             $validated['entry'],
             $validated['finance_account_id'] ?? null,
         );
 
-        if ($parsed === null) {
+        if (isset($result['error']) || empty($result['items'])) {
             return back()->withErrors([
-                'entry' => 'Include an amount — e.g. "Jollibee 185 gcash", "Allowance 5k bpi", or paste a bank/GCash SMS.',
+                'entry' => $result['error'] ?? 'Include an amount — e.g. "Jollibee 185 gcash", "Allowance 5k bpi", or paste a bank/GCash SMS.',
             ]);
         }
 
-        if (isset($parsed['error'])) {
-            return back()->withErrors(['entry' => $parsed['error']]);
+        $created = DB::transaction(function () use ($request, $result): array {
+            $rows = [];
+            foreach ($result['items'] as $item) {
+                $rows[] = $request->user()->financeTransactions()->create($item);
+            }
+
+            return $rows;
+        });
+
+        if (count($created) === 1) {
+            $tx = $created[0];
+            $label = match ($tx->type) {
+                FinanceType::Transfer => "Moved money: {$tx->description}.",
+                FinanceType::Income => "Added money in: {$tx->description}.",
+                FinanceType::Expense => "Logged expense: {$tx->description}.",
+            };
+
+            return back()->with('success', $label);
         }
 
-        $tx = $request->user()->financeTransactions()->create($parsed);
+        $summary = collect($created)->pluck('description')->take(3)->implode(', ');
+        $extra = count($created) > 3 ? '…' : '';
 
-        $label = match ($tx->type) {
-            FinanceType::Transfer => "Moved money: {$tx->description}.",
-            FinanceType::Income => "Added money in: {$tx->description}.",
-            FinanceType::Expense => "Logged expense: {$tx->description}.",
-        };
-
-        return back()->with('success', $label);
+        return back()->with('success', 'Logged '.count($created)." entries: {$summary}{$extra}.");
     }
 
     public function store(StoreFinanceTransactionRequest $request): RedirectResponse

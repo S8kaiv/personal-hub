@@ -22,6 +22,94 @@ class QuickFinanceParser
     ];
 
     /**
+     * Parse one or multiple entries from a single Quick Log submission
+     * (e.g. "transfer 400 gcash to maya and 300 gcash to mari", "jollibee 185 gcash, grab 120 cash").
+     * Splits only when every piece contains an amount so phrases like "Food and drinks 185 gcash" stay intact.
+     *
+     * @return array{
+     *     error?: string,
+     *     items?: list<array{
+     *         type: string,
+     *         amount_cents: int,
+     *         finance_account_id: int|null,
+     *         transfer_account_id: int|null,
+     *         finance_category_id: int|null,
+     *         description: string,
+     *         occurred_on: string,
+     *         notes: string|null
+     *     }>
+     * }
+     */
+    public function parseMany(User $user, string $rawInput, ?int $defaultAccountId = null): array
+    {
+        $chunks = $this->splitChunks($rawInput);
+        $items = [];
+        $carryTransferVerb = false;
+        $carryFromAccountId = $defaultAccountId;
+
+        foreach ($chunks as $index => $chunk) {
+            $candidate = $chunk;
+
+            if ($index === 0 && preg_match('/^\s*(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i', $chunk) === 1) {
+                $carryTransferVerb = true;
+            } elseif ($carryTransferVerb && preg_match('/\b(?:to|into)\b|->|→/i', $chunk) === 1 && preg_match('/\b(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i', $chunk) !== 1) {
+                $candidate = "transfer {$chunk}";
+            }
+
+            $parsed = $this->parse($user, $candidate, $carryFromAccountId);
+
+            if ($parsed === null) {
+                return [
+                    'error' => 'Include an amount — e.g. "Jollibee 185 gcash", "Allowance 5k bpi", or paste a bank/GCash SMS.',
+                ];
+            }
+
+            if (isset($parsed['error'])) {
+                return ['error' => $parsed['error']];
+            }
+
+            if ($parsed['type'] === FinanceType::Transfer->value && $parsed['finance_account_id'] !== null) {
+                $carryFromAccountId = $parsed['finance_account_id'];
+            }
+
+            $items[] = $parsed;
+        }
+
+        return ['items' => $items];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitChunks(string $rawInput): array
+    {
+        $normalized = trim(preg_replace('/[ \t]+/', ' ', $rawInput) ?? $rawInput);
+        if ($normalized === '') {
+            return [''];
+        }
+
+        // Split on newlines, semicolons, non-thousands commas, or "and" / "&" only if every segment contains an amount
+        $parts = preg_split('/\R+|\s*;\s*|\s*,(?!\d{3}(?:\b|\.|,))\s*|\s+\band\b\s+|\s+&\s+/i', $normalized) ?: [$normalized];
+        $parts = array_values(array_filter(array_map('trim', $parts), fn (string $part) => $part !== ''));
+
+        if (count($parts) > 1) {
+            $allHaveAmounts = true;
+            foreach ($parts as $part) {
+                if ($this->extractAmount($part) === null) {
+                    $allHaveAmounts = false;
+                    break;
+                }
+            }
+
+            if ($allHaveAmounts) {
+                return $parts;
+            }
+        }
+
+        return [$normalized];
+    }
+
+    /**
      * Parse everyday shorthand (e.g. "Jollibee 185 gcash", "Transfer 300 gcash to mari")
      * or pasted Philippine/bank SMS alerts into structured transaction fields without external LLM calls.
      *

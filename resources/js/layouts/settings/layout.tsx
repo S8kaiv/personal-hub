@@ -27,34 +27,39 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     const currentPath = window.location.pathname;
 
     return (
-        <div className="px-4 py-6">
+        <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
             <Heading title="Settings" description="Manage your profile and account settings" />
 
-            <div className="flex flex-col space-y-8 lg:flex-row lg:space-y-0 lg:space-x-12">
-                <aside className="w-full max-w-xl lg:w-48">
-                    <nav className="flex flex-col space-y-1 space-x-0">
-                        {sidebarNavItems.map((item) => (
-                            <Button
-                                key={item.url}
-                                size="sm"
-                                variant="ghost"
-                                asChild
-                                className={cn('w-full justify-start', {
-                                    'bg-muted': currentPath === item.url,
-                                })}
-                            >
-                                <Link href={item.url} prefetch>
-                                    {item.title}
-                                </Link>
-                            </Button>
-                        ))}
+            <div className="grid gap-6 lg:grid-cols-12">
+                <aside className="lg:col-span-3">
+                    <nav className="flex flex-row gap-1.5 overflow-x-auto lg:flex-col lg:gap-1">
+                        {sidebarNavItems.map((item) => {
+                            const active = currentPath === item.url;
+                            return (
+                                <Button
+                                    key={item.url}
+                                    size="sm"
+                                    variant="ghost"
+                                    asChild
+                                    className={cn(
+                                        'justify-start lg:w-full',
+                                        active &&
+                                            'bg-[var(--md-secondary-container)] font-semibold text-[var(--md-on-secondary-container)] hover:bg-[var(--md-secondary-container)]',
+                                    )}
+                                >
+                                    <Link href={item.url} prefetch>
+                                        {item.title}
+                                    </Link>
+                                </Button>
+                            );
+                        })}
                     </nav>
                 </aside>
 
-                <Separator className="my-6 md:hidden" />
+                <Separator className="lg:hidden" />
 
-                <div className="flex-1 md:max-w-2xl">
-                    <section className="max-w-xl space-y-12">{children}</section>
+                <div className="min-w-0 lg:col-span-9">
+                    <section className="space-y-8">{children}</section>
                 </div>
             </div>
         </div>

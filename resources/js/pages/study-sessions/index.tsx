@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -31,20 +32,19 @@ import {
     Play,
     Plus,
     RotateCcw,
-    Search,
-    Sparkles,
     Trash2,
     X,
+    Zap,
 } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
-    { title: 'Study Planner', href: '/study-sessions' },
+    { title: 'Today', href: '/dashboard' },
+    { title: 'Study sessions', href: '/study-sessions' },
 ];
 
 const TEXTAREA_CLASS =
-    'border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-[80px] w-full rounded-md border px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
+    'border-input bg-background placeholder:text-muted-foreground/80 flex min-h-[80px] w-full rounded-xl border px-3.5 py-2.5 text-base transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 md:text-sm';
 
 function dateToLocalInput(date: Date): string {
     const offsetMs = date.getTimezoneOffset() * 60_000;
@@ -465,13 +465,20 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Study Planner" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+            <Head title="Study sessions" />
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Study Planner</h1>
-                    <p className="text-muted-foreground text-sm">
-                        Plan focused study blocks, run the built-in focus &amp; break timer, and earn{' '}
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{hub.xp.study_session} XP</span> per completed block.
+                    <p className="eyebrow-mono text-muted-foreground">Focus</p>
+                    <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Study sessions</h1>
+                    <p className="text-muted-foreground mt-1 text-sm">
+                        Plan focused study blocks, run the focus &amp; break timer, and earn{' '}
+                        <span
+                            className="rounded-full px-2 py-0.5 text-xs font-bold"
+                            style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
+                        >
+                            +{hub.xp.study_session} XP
+                        </span>{' '}
+                        per completed block.
                     </p>
                 </div>
 
@@ -481,7 +488,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                     <Card>
                         <CardHeader className="pb-3">
                             <CardTitle className="flex items-center gap-2 text-base">
-                                <Sparkles className="text-primary size-4" />
+                                <Zap className="text-primary size-4" />
                                 Recommended Next Study Blocks
                             </CardTitle>
                             <CardDescription>
@@ -491,7 +498,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                         <CardContent>
                             <div className="grid gap-3 md:grid-cols-3">
                                 {suggestions.map((suggestion) => (
-                                    <div key={suggestion.key} className="bg-muted/25 flex flex-col justify-between gap-3 rounded-lg border p-3.5">
+                                    <div key={suggestion.key} className="surface-tile flex flex-col justify-between gap-3 rounded-2xl border p-4">
                                         <div className="space-y-1.5">
                                             <div className="flex items-center justify-between gap-2">
                                                 {suggestion.subject_name ? (
@@ -532,8 +539,8 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                     </Card>
                 )}
 
-                <div className="grid items-start gap-6 lg:grid-cols-3">
-                    <Card className="lg:col-span-1">
+                <div className="grid items-start gap-5 lg:grid-cols-12">
+                    <Card className="lg:col-span-4">
                         <CardHeader>
                             <CardTitle>Schedule Study Block</CardTitle>
                             <CardDescription>Pick a topic, tap a quick time slot, and choose how long to focus.</CardDescription>
@@ -671,7 +678,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                         </CardContent>
                     </Card>
 
-                    <Card className="lg:col-span-2">
+                    <Card className="lg:col-span-8">
                         <CardHeader className="space-y-4">
                             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                                 <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Study plan views">
@@ -706,16 +713,12 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                             </div>
 
                             <div className="grid gap-2.5 sm:grid-cols-2">
-                                <div className="relative">
-                                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                                    <Input
-                                        value={searchInput}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
-                                        placeholder="Search study topic..."
-                                        className="pl-9"
-                                        aria-label="Search study sessions"
-                                    />
-                                </div>
+                                <SearchInput
+                                    value={searchInput}
+                                    onValueChange={handleSearchChange}
+                                    placeholder="Search study topic…"
+                                    aria-label="Search study sessions"
+                                />
 
                                 <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
                                     <SelectTrigger aria-label="Filter by subject">

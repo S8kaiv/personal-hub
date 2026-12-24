@@ -1,10 +1,9 @@
-import { Badge } from '@/components/ui/badge';
+import { AnimatedProgressRing } from '@/components/motion';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { type SharedData, type StudySession } from '@/types';
 import { router, usePage } from '@inertiajs/react';
-import { CheckCircle2, Coffee, Pause, Play, Timer, X } from 'lucide-react';
+import { CheckCircle2, Coffee, Pause, Play, Plus, Timer, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'personal_hub_focus_timer_v1';
@@ -124,9 +123,14 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
     const isFinished = timer.remainingSeconds === 0;
 
     const togglePause = () => {
+        onUpdate({ ...timer, running: !timer.running, lastTickAt: Date.now() });
+    };
+
+    const addFiveMinutes = () => {
         onUpdate({
             ...timer,
-            running: !timer.running,
+            totalSeconds: timer.totalSeconds + 300,
+            remainingSeconds: timer.remainingSeconds + 300,
             lastTickAt: Date.now(),
         });
     };
@@ -158,10 +162,7 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
 
         router.patch(
             route('study-sessions.status', timer.sessionId),
-            {
-                status: 'completed',
-                actual_minutes: actualMinutes,
-            },
+            { status: 'completed', actual_minutes: actualMinutes },
             {
                 preserveScroll: true,
                 onSuccess: () => {
@@ -179,77 +180,108 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
     };
 
     return (
-        <Card className={cn('border-2 shadow-sm', isBreak ? 'border-emerald-500/45 bg-emerald-500/5' : 'border-primary/45 bg-primary/5')}>
-            <CardContent className="flex flex-col gap-4 pt-5 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge
-                            variant="outline"
-                            className={cn(
-                                isBreak
-                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                                    : 'border-primary/40 bg-primary/15 text-primary',
-                            )}
+        <div className="emph-card relative overflow-hidden rounded-[26px] p-6 shadow-md">
+            <div className="flex flex-col items-center gap-6 md:flex-row">
+                <AnimatedProgressRing
+                    progressPct={progressPct}
+                    size={164}
+                    strokeWidth={10}
+                    strokeColor={isBreak ? 'var(--c-ok)' : 'var(--md-acc)'}
+                    className="shrink-0"
+                >
+                    <span className="tabular-num text-3xl leading-none font-medium">{formatClock(timer.remainingSeconds)}</span>
+                    <span className="mt-1.5 text-[11px] opacity-60">of {formatClock(timer.totalSeconds)}</span>
+                </AnimatedProgressRing>
+
+                <div className="flex min-w-0 flex-1 flex-col items-center text-center md:items-start md:text-left">
+                    <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
+                        <span
+                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
+                            style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
                         >
-                            {isBreak ? <Coffee className="mr-1 size-3" /> : <Timer className="mr-1 size-3" />}
-                            {isBreak ? 'Recharge Break' : isFinished ? 'Time Up — Great Focus!' : timer.running ? 'Focusing Now' : 'Paused'}
-                        </Badge>
+                            {isBreak ? <Coffee className="size-3.5" /> : <Timer className="size-3.5" />}
+                            {isBreak ? 'Recharge break' : isFinished ? 'Time up — great focus!' : timer.running ? 'Focusing now' : 'Paused'}
+                        </span>
                         {timer.subjectName && (
-                            <span className="bg-background/80 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                            <span
+                                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
+                                style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
+                            >
                                 {timer.subjectColor && <span className="size-2 rounded-full" style={{ backgroundColor: timer.subjectColor }} />}
                                 {timer.subjectName}
                             </span>
                         )}
                     </div>
 
-                    <h2 className="text-lg font-semibold tracking-tight">{timer.title}</h2>
-                    {timer.notes && <p className="text-muted-foreground text-xs">{timer.notes}</p>}
+                    <h2 className="mt-3 text-xl font-semibold tracking-[-0.025em] sm:text-2xl">{timer.title}</h2>
+                    {timer.notes && <p className="mt-1 max-w-xl text-xs opacity-65">{timer.notes}</p>}
 
-                    <div className="bg-secondary h-2 max-w-md overflow-hidden rounded-full">
-                        <div
-                            className={cn('h-full transition-all duration-500', isBreak ? 'bg-emerald-500' : 'bg-primary')}
-                            style={{ width: `${progressPct}%` }}
-                        />
-                    </div>
-                </div>
-
-                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-                    <div className="font-mono text-4xl font-bold tracking-tight tabular-nums">{formatClock(timer.remainingSeconds)}</div>
-
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2 md:justify-start">
                         {!isFinished && (
-                            <Button type="button" size="sm" variant="outline" onClick={togglePause}>
+                            <button
+                                type="button"
+                                onClick={togglePause}
+                                className="pressable inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold"
+                                style={{ backgroundColor: 'var(--md-acc)', color: 'var(--md-on-acc)' }}
+                            >
                                 {timer.running ? (
                                     <>
-                                        <Pause className="mr-1.5 size-3.5" />
+                                        <Pause className="size-4 fill-current" />
                                         Pause
                                     </>
                                 ) : (
                                     <>
-                                        <Play className="mr-1.5 size-3.5" />
+                                        <Play className="size-4 fill-current" />
                                         Resume
                                     </>
                                 )}
-                            </Button>
+                            </button>
+                        )}
+
+                        {!isBreak && !isFinished && (
+                            <button
+                                type="button"
+                                onClick={addFiveMinutes}
+                                className="pressable inline-flex items-center gap-1 rounded-full px-3.5 py-2.5 text-xs font-semibold"
+                                style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
+                            >
+                                <Plus className="size-3.5" />
+                                5 min
+                            </button>
                         )}
 
                         {!isBreak ? (
-                            <Button type="button" size="sm" disabled={submitting} onClick={finishFocusSession}>
-                                <CheckCircle2 className="mr-1.5 size-3.5" />
-                                Finish &amp; Claim +{xpReward} XP
-                            </Button>
+                            <button
+                                type="button"
+                                disabled={submitting}
+                                onClick={finishFocusSession}
+                                className={cn(
+                                    'pressable inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold',
+                                    submitting && 'opacity-60',
+                                )}
+                                style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 14%, transparent)' }}
+                            >
+                                <CheckCircle2 className="size-4" />
+                                Finish &amp; claim +{xpReward} XP
+                            </button>
                         ) : (
                             <Button type="button" size="sm" variant="secondary" onClick={dismiss}>
-                                Done with Break
+                                Done with break
                             </Button>
                         )}
 
-                        <Button type="button" size="sm" variant="ghost" onClick={dismiss} aria-label="Close focus timer">
+                        <button
+                            type="button"
+                            onClick={dismiss}
+                            aria-label="Close focus timer"
+                            className="pressable flex size-9 items-center justify-center rounded-full opacity-70 hover:opacity-100"
+                            style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 10%, transparent)' }}
+                        >
                             <X className="size-4" />
-                        </Button>
+                        </button>
                     </div>
                 </div>
-            </CardContent>
-        </Card>
+            </div>
+        </div>
     );
 }

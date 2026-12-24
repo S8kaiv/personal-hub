@@ -6,7 +6,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import { harmonizeSubjectColor } from '@/lib/material-theme';
 import { cn } from '@/lib/utils';
 import { type Assignment, type BreadcrumbItem, type Exercise, type Note, type SharedData, type StudySession, type Subject, type Task } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -23,7 +25,7 @@ import {
     Clock,
     Lock,
     Pin,
-    Sparkles,
+    Zap,
 } from 'lucide-react';
 
 function formatDuration(minutes: number): string {
@@ -92,6 +94,9 @@ export default function SubjectShow({ subject, summaryDays, assignments, tasks, 
         router.post(route('exercises.generate'), { subject_id: subject.id, count: hub.exercises.default_batch_size }, { preserveScroll: true });
     };
 
+    const { theme, isDark } = useAppearance();
+    const tones = harmonizeSubjectColor(subject.color, theme.seed, isDark, theme.harmonize);
+
     const toggleArchive = () => {
         router.patch(route('subjects.archive', subject.id), {}, { preserveScroll: true });
     };
@@ -99,88 +104,115 @@ export default function SubjectShow({ subject, summaryDays, assignments, tasks, 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={subject.name} />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <Card className="border-t-4" style={{ borderTopColor: subject.color }}>
-                    <CardHeader className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                        <div className="space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="size-3 rounded-full" style={{ backgroundColor: subject.color }} />
-                                <h1 className="text-2xl font-bold tracking-tight">{subject.name}</h1>
-                                {subject.is_archived && <Badge variant="outline">Archived</Badge>}
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
+                <div className="overflow-hidden rounded-[26px] border" style={{ backgroundColor: tones.container, color: tones.onContainer }}>
+                    <div className="flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-start">
+                        <div className="space-y-1.5">
+                            <span className="eyebrow-mono opacity-75">Subject hub</span>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <span className="size-3.5 rounded-full" style={{ backgroundColor: tones.color }} />
+                                <h1 className="text-3xl font-bold tracking-[-0.035em]">{subject.name}</h1>
+                                {subject.is_archived && (
+                                    <span className="rounded-full bg-black/10 px-2.5 py-0.5 text-xs font-semibold">Archived</span>
+                                )}
                                 {subject.needs_attention && (
-                                    <Badge variant="outline" className="border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300">
-                                        <AlertTriangle className="mr-1 size-3" />
-                                        Needs Attention
-                                    </Badge>
+                                    <span
+                                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                                        style={{ backgroundColor: 'var(--md-error-container)', color: 'var(--md-on-error-container)' }}
+                                    >
+                                        <AlertTriangle className="size-3" />
+                                        Needs attention
+                                    </span>
                                 )}
                             </div>
-                            <p className="text-muted-foreground text-sm">
+                            <p className="text-sm opacity-80">
                                 Unified subject workspace — deadlines, tasks, study sessions, notes, and practice drills in one place.
                             </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button variant="outline" size="sm" asChild>
-                                <Link href={route('subjects.index')}>
-                                    <ArrowLeft className="mr-1.5 size-3.5" />
-                                    All Subjects
-                                </Link>
-                            </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={toggleArchive}>
+                            <Link
+                                href={route('subjects.index')}
+                                className="pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: 'color-mix(in srgb, currentColor 11%, transparent)' }}
+                            >
+                                <ArrowLeft className="size-3.5" />
+                                All subjects
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={toggleArchive}
+                                className="pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: 'color-mix(in srgb, currentColor 11%, transparent)' }}
+                            >
                                 {subject.is_archived ? (
                                     <>
-                                        <ArchiveRestore className="mr-1.5 size-3.5" />
+                                        <ArchiveRestore className="size-3.5" />
                                         Restore
                                     </>
                                 ) : (
                                     <>
-                                        <Archive className="mr-1.5 size-3.5" />
+                                        <Archive className="size-3.5" />
                                         Archive
                                     </>
                                 )}
-                            </Button>
-                            <Button type="button" size="sm" onClick={generateDrills}>
-                                <Sparkles className="mr-1.5 size-3.5" />
-                                Generate Drills
-                            </Button>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={generateDrills}
+                                className="pressable inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: tones.color, color: tones.onColor }}
+                            >
+                                <Zap className="size-3.5" />
+                                Generate drills
+                            </button>
                         </div>
-                    </CardHeader>
+                    </div>
 
-                    <CardContent className="grid gap-4 border-t pt-4 sm:grid-cols-3">
+                    <div
+                        className="grid gap-4 border-t px-6 py-4 sm:grid-cols-3"
+                        style={{
+                            borderColor: 'color-mix(in srgb, currentColor 14%, transparent)',
+                            backgroundColor: 'color-mix(in srgb, currentColor 5%, transparent)',
+                        }}
+                    >
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
-                                <span className="text-muted-foreground">Study Time ({summaryDays}d)</span>
-                                <span className="font-semibold">
+                                <span className="opacity-75">Study time ({summaryDays}d)</span>
+                                <span className="tabular-num font-semibold">
                                     {formatDuration(subject.weekly_study_minutes)}
                                     {target ? ` / ${formatDuration(target)}` : ''}
                                 </span>
                             </div>
                             {targetPct !== null ? (
-                                <div className="bg-secondary h-2 w-full overflow-hidden rounded-full">
-                                    <div className="h-full transition-all" style={{ width: `${targetPct}%`, backgroundColor: subject.color }} />
+                                <div
+                                    className="h-2 w-full overflow-hidden rounded-full"
+                                    style={{ backgroundColor: 'color-mix(in srgb, currentColor 15%, transparent)' }}
+                                >
+                                    <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${targetPct}%`, backgroundColor: tones.color }} />
                                 </div>
                             ) : (
-                                <p className="text-muted-foreground text-xs">No weekly target set</p>
+                                <p className="text-xs opacity-70">No weekly target set</p>
                             )}
                         </div>
 
-                        <div className="space-y-1">
-                            <p className="text-muted-foreground text-xs">Exercise Mastery</p>
-                            <p className="text-lg font-bold">
+                        <div className="space-y-0.5">
+                            <p className="text-xs opacity-75">Exercise mastery</p>
+                            <p className="tabular-num text-xl font-bold">
                                 {subject.exercise_avg_score !== null ? `${subject.exercise_avg_score}%` : 'No attempts yet'}
                             </p>
-                            <p className="text-muted-foreground text-xs">{subject.attempted_exercises_count} practiced drill(s)</p>
+                            <p className="text-xs opacity-70">{subject.attempted_exercises_count} practiced drill(s)</p>
                         </div>
 
-                        <div className="space-y-1">
-                            <p className="text-muted-foreground text-xs">Active Workload</p>
-                            <p className="text-lg font-bold">{subject.open_assignments_count + subject.open_tasks_count} open item(s)</p>
-                            <p className="text-muted-foreground text-xs">
+                        <div className="space-y-0.5">
+                            <p className="text-xs opacity-75">Active workload</p>
+                            <p className="tabular-num text-xl font-bold">{subject.open_assignments_count + subject.open_tasks_count} open item(s)</p>
+                            <p className="text-xs opacity-70">
                                 {subject.notes_count} notes · {subject.planned_sessions_count} planned sessions
                             </p>
                         </div>
-                    </CardContent>
-                </Card>
+                    </div>
+                </div>
 
                 <div className="grid gap-6 lg:grid-cols-2">
                     <Card>

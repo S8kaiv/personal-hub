@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
@@ -32,19 +33,18 @@ import {
     PiggyBank,
     Plus,
     RefreshCw,
-    Search,
     Settings2,
     Smartphone,
-    Sparkles,
     Trash2,
     Wallet,
     X,
+    Zap,
 } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
-    { title: 'Finance', href: '/finance' },
+    { title: 'Today', href: '/dashboard' },
+    { title: 'Money', href: '/finance' },
 ];
 
 const TEXTAREA_CLASS =
@@ -441,13 +441,14 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Finance" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <Head title="Money" />
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight">Finance</h1>
-                        <p className="text-muted-foreground text-sm">
-                            Keep track of your bank accounts, e-wallets, and monthly spending in{' '}
+                        <p className="eyebrow-mono text-muted-foreground">Life</p>
+                        <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Money</h1>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            Track bank accounts, e-wallets, and monthly spending in{' '}
                             <Link href={route('profile.edit')} className="inline-flex items-center gap-1 font-semibold underline">
                                 {currencyCode}
                                 <Settings2 className="size-3.5" />
@@ -456,23 +457,23 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center rounded-md border">
+                        <div className="surface-tile flex items-center rounded-full border p-0.5">
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="sm"
-                                className="h-8 px-2"
+                                size="icon"
+                                className="size-8"
                                 onClick={() => applyFilters({ month: shiftMonth(filters.month, -1) })}
                                 aria-label="Previous month"
                             >
                                 <ChevronLeft className="size-4" />
                             </Button>
-                            <span className="min-w-28 px-2 text-center text-xs font-medium">{formatMonthLabel(filters.month)}</span>
+                            <span className="min-w-28 px-2 text-center text-xs font-semibold">{formatMonthLabel(filters.month)}</span>
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="sm"
-                                className="h-8 px-2"
+                                size="icon"
+                                className="size-8"
                                 onClick={() => applyFilters({ month: shiftMonth(filters.month, 1) })}
                                 aria-label="Next month"
                             >
@@ -481,12 +482,12 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                         </div>
 
                         <Button type="button" onClick={() => openLogModal('expense')}>
-                            <Plus className="mr-1.5 size-4" />
-                            Log Money
+                            <Plus className="size-4" />
+                            Log money
                         </Button>
-                        <Button type="button" variant="outline" onClick={() => setAccountModalOpen(true)}>
-                            <Wallet className="mr-1.5 size-4" />
-                            Add Wallet
+                        <Button type="button" variant="secondary" onClick={() => setAccountModalOpen(true)}>
+                            <Wallet className="size-4" />
+                            Add wallet
                         </Button>
                     </div>
                 </div>
@@ -501,99 +502,108 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                 </p>
                             </div>
                             <Button type="button" size="sm" onClick={runStarterSetup}>
-                                <Sparkles className="mr-1.5 size-4" />
+                                <Zap className="mr-1.5 size-4" />
                                 Quick Setup
                             </Button>
                         </CardContent>
                     </Card>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-sm font-medium">Total Money Now</CardTitle>
-                            <Wallet className="text-muted-foreground size-4" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{formatMoney(summary.total_balance_cents)}</div>
-                            <p className="text-muted-foreground text-xs">
+                <div className="grid gap-4 lg:grid-cols-12">
+                    <div className="emph-card flex flex-col justify-between rounded-[26px] p-6 lg:col-span-7">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="eyebrow-mono opacity-65">Total balance</span>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                                <span
+                                    className="tabular-num inline-flex items-center gap-1 rounded-full px-2.5 py-1"
+                                    style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)', color: 'var(--md-acc)' }}
+                                >
+                                    <ArrowUpRight className="size-3.5" />
+                                    {formatMoney(summary.income_cents)}
+                                </span>
+                                <span
+                                    className="tabular-num inline-flex items-center gap-1 rounded-full px-2.5 py-1"
+                                    style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
+                                >
+                                    <ArrowDownRight className="size-3.5" />
+                                    {formatMoney(summary.expense_cents)}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="my-5">
+                            <div className="tabular-num text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">
+                                {formatMoney(summary.total_balance_cents)}
+                            </div>
+                            <p className="mt-1.5 text-xs opacity-65">
                                 {accounts.length > 0
-                                    ? `Across ${accounts.length} ${accounts.length === 1 ? 'wallet' : 'wallets'}`
+                                    ? `Across ${accounts.length} ${accounts.length === 1 ? 'wallet' : 'wallets'} · Net ${summary.net_cents >= 0 ? '+' : ''}${formatMoney(summary.net_cents)} in ${formatMonthLabel(filters.month)}`
                                     : 'Add a wallet to track live balance'}
                             </p>
-                        </CardContent>
-                    </Card>
+                        </div>
 
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-sm font-medium">Safe to Spend</CardTitle>
-                            <PiggyBank className="text-muted-foreground size-4" />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => openLogModal('expense')}
+                                className="pressable inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: 'var(--md-acc)', color: 'var(--md-on-acc)' }}
+                            >
+                                <Plus className="size-3.5" />
+                                Log expense
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => openLogModal('income')}
+                                className="pressable inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                                style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
+                            >
+                                <ArrowUpRight className="size-3.5" />
+                                Log income
+                            </button>
+                        </div>
+                    </div>
+
+                    <Card className="flex flex-col lg:col-span-5">
+                        <CardHeader className="flex flex-row items-center justify-between pb-3">
+                            <div>
+                                <CardTitle className="text-base">Safe to spend</CardTitle>
+                                <CardDescription>{formatMonthLabel(filters.month)} monthly budget</CardDescription>
+                            </div>
+                            <PiggyBank className="text-primary size-5" />
                         </CardHeader>
-                        <CardContent className="space-y-1.5">
+                        <CardContent className="flex flex-1 flex-col justify-center space-y-3">
                             {summary.budgeted_cents > 0 ? (
                                 <>
-                                    <div
-                                        className={cn(
-                                            'text-2xl font-bold',
-                                            summary.budget_remaining_cents < 0
-                                                ? 'text-rose-600 dark:text-rose-400'
-                                                : overallBudgetPct >= warningPct
-                                                  ? 'text-amber-600 dark:text-amber-400'
-                                                  : 'text-emerald-600 dark:text-emerald-400',
-                                        )}
-                                    >
+                                    <div className="tabular-num text-3xl font-bold sm:text-4xl">
                                         {summary.budget_remaining_cents >= 0
                                             ? `${formatMoney(summary.budget_remaining_cents)} left`
                                             : `${formatMoney(Math.abs(summary.budget_remaining_cents))} over`}
                                     </div>
-                                    <div className="bg-secondary h-1.5 w-full overflow-hidden rounded-full">
+                                    <div className="surface-track h-2.5 w-full overflow-hidden rounded-full">
                                         <div
-                                            className={cn(
-                                                'h-full transition-all',
-                                                summary.budget_remaining_cents < 0
-                                                    ? 'bg-rose-500'
-                                                    : overallBudgetPct >= warningPct
-                                                      ? 'bg-amber-500'
-                                                      : 'bg-emerald-500',
-                                            )}
-                                            style={{ width: `${overallBudgetPct}%` }}
+                                            className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]"
+                                            style={{
+                                                width: `${overallBudgetPct}%`,
+                                                backgroundColor:
+                                                    summary.budget_remaining_cents < 0
+                                                        ? 'var(--md-error)'
+                                                        : overallBudgetPct >= warningPct
+                                                          ? 'var(--c-warn)'
+                                                          : 'var(--md-primary)',
+                                            }}
                                         />
                                     </div>
                                     <p className="text-muted-foreground text-xs">
-                                        {formatMoney(summary.budget_spent_cents)} of {formatMoney(summary.budgeted_cents)} budgeted
+                                        {formatMoney(summary.budget_spent_cents)} of {formatMoney(summary.budgeted_cents)} budgeted ({overallBudgetPct}%)
                                     </p>
                                 </>
                             ) : (
                                 <>
                                     <div className="text-2xl font-bold">No caps set</div>
-                                    <p className="text-muted-foreground text-xs">Add a monthly budget on any spending category</p>
+                                    <p className="text-muted-foreground text-sm">Add a monthly budget on any spending category below.</p>
                                 </>
                             )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-sm font-medium">Spent This Month</CardTitle>
-                            <ArrowDownRight className="size-4 text-rose-600 dark:text-rose-400" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">{formatMoney(summary.expense_cents)}</div>
-                            <p className="text-muted-foreground text-xs">Transfers between wallets are excluded</p>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between pb-2">
-                            <CardTitle className="text-sm font-medium">Money In</CardTitle>
-                            <ArrowUpRight className="size-4 text-emerald-600 dark:text-emerald-400" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{formatMoney(summary.income_cents)}</div>
-                            <p className="text-muted-foreground text-xs">
-                                Net: {summary.net_cents >= 0 ? '+' : ''}
-                                {formatMoney(summary.net_cents)} in {formatMonthLabel(filters.month)}
-                            </p>
                         </CardContent>
                     </Card>
                 </div>
@@ -619,8 +629,8 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                     <div
                                         key={account.id}
                                         className={cn(
-                                            'bg-card flex flex-col justify-between gap-3 rounded-lg border p-4 transition-colors',
-                                            isSelected && 'border-primary bg-primary/5',
+                                            'hover-lift bg-card flex flex-col justify-between gap-3 rounded-[20px] border-2 p-4',
+                                            isSelected ? 'border-primary' : 'border-transparent',
                                         )}
                                     >
                                         <div className="space-y-2">
@@ -666,7 +676,9 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                             </div>
 
                                             <div>
-                                                <p className="text-xl font-bold tracking-tight">{formatMoney(account.current_balance_cents)}</p>
+                                                <p className="text-xl font-bold tracking-tight tabular-nums">
+                                                    {formatMoney(account.current_balance_cents)}
+                                                </p>
                                                 <p className="text-muted-foreground text-[11px]">{formatSyncedAt(account.synced_at)}</p>
                                             </div>
                                         </div>
@@ -705,13 +717,13 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                 <Card>
                     <CardContent className="space-y-2.5 pt-5">
                         <form onSubmit={handleQuickLog} className="flex flex-col gap-2 sm:flex-row">
-                            <div className="relative flex-1">
-                                <Sparkles className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                            <div className="surface-tile flex flex-1 items-center rounded-full border border-input px-3.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                                <Zap className="text-primary size-4 shrink-0" />
                                 <Input
                                     value={quickForm.data.entry}
                                     onChange={(e) => quickForm.setData('entry', e.target.value)}
-                                    placeholder='Quick log or paste a GCash/bank SMS — e.g. "Jollibee 185 gcash" or "Transfer 1k bpi to gcash"'
-                                    className="pl-9"
+                                    placeholder='Quick log or paste a GCash/bank SMS — e.g. "Jollibee 185 gcash"'
+                                    className="h-10 border-0 bg-transparent px-2.5 shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
                                     maxLength={500}
                                     aria-label="Quick log transaction or paste bank SMS"
                                 />
@@ -721,7 +733,7 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                     value={quickForm.data.finance_account_id || 'auto'}
                                     onValueChange={(v) => quickForm.setData('finance_account_id', v === 'auto' ? '' : v)}
                                 >
-                                    <SelectTrigger className="w-full sm:w-44" aria-label="Default wallet for quick log">
+                                    <SelectTrigger className="w-full rounded-full sm:w-44" aria-label="Default wallet for quick log">
                                         <SelectValue placeholder="Auto-detect wallet" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -755,8 +767,8 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                     </CardContent>
                 </Card>
 
-                <div className="grid items-start gap-6 lg:grid-cols-3">
-                    <Card className="lg:col-span-1">
+                <div className="grid items-start gap-5 lg:grid-cols-12">
+                    <Card className="lg:col-span-4">
                         <CardHeader className="flex flex-row items-center justify-between gap-2">
                             <div>
                                 <CardTitle className="text-base">Monthly Budgets</CardTitle>
@@ -822,13 +834,18 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
 
                                                 {pct !== null && remaining !== null && (
                                                     <div className="space-y-1">
-                                                        <div className="bg-secondary h-1.5 w-full overflow-hidden rounded-full">
+                                                        <div className="surface-track h-1.5 w-full overflow-hidden rounded-full">
                                                             <div
-                                                                className={cn(
-                                                                    'h-full transition-all',
-                                                                    pct > 100 ? 'bg-rose-500' : pct >= warningPct ? 'bg-amber-500' : 'bg-emerald-500',
-                                                                )}
-                                                                style={{ width: `${Math.min(100, pct)}%` }}
+                                                                className="h-full rounded-full transition-[width] duration-200 ease-[var(--ease-out)]"
+                                                                style={{
+                                                                    width: `${Math.min(100, pct)}%`,
+                                                                    backgroundColor:
+                                                                        pct > 100
+                                                                            ? 'var(--md-error)'
+                                                                            : pct >= warningPct
+                                                                              ? 'var(--c-warn)'
+                                                                              : 'var(--md-primary)',
+                                                                }}
                                                             />
                                                         </div>
                                                         <p className="text-muted-foreground text-[11px]">
@@ -846,7 +863,7 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                         </CardContent>
                     </Card>
 
-                    <Card className="lg:col-span-2">
+                    <Card className="lg:col-span-8">
                         <CardHeader className="space-y-4">
                             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                                 <div>
@@ -863,17 +880,14 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                 )}
                             </div>
 
-                            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-                                <div className="relative">
-                                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                                    <Input
-                                        value={searchInput}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
-                                        placeholder="Search activity..."
-                                        className="pl-9"
-                                        aria-label="Search activity"
-                                    />
-                                </div>
+                            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr]">
+                                <SearchInput
+                                    value={searchInput}
+                                    onValueChange={handleSearchChange}
+                                    placeholder="Search activity…"
+                                    containerClassName="sm:col-span-2 xl:col-span-1"
+                                    aria-label="Search activity"
+                                />
 
                                 <Select value={filters.type || 'all'} onValueChange={(v) => applyFilters({ type: v === 'all' ? '' : v })}>
                                     <SelectTrigger aria-label="Filter by type">
@@ -976,7 +990,7 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                                 <div className="flex shrink-0 items-center gap-1.5">
                                                     <span
                                                         className={cn(
-                                                            'text-sm font-semibold',
+                                                            'text-sm font-semibold tabular-nums',
                                                             isTransfer
                                                                 ? 'text-sky-600 dark:text-sky-400'
                                                                 : isIncome

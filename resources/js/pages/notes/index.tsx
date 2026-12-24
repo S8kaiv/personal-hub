@@ -9,16 +9,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Note, type NoteFilters, type SharedData, type SubjectSummary } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { BrainCircuit, Clock, Eye, Lightbulb, Pencil, Pin, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { BrainCircuit, Clock, Eye, LayoutTemplate, Lightbulb, Pencil, Pin, Plus, Trash2, X } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Today', href: '/dashboard' },
     { title: 'Notes', href: '/notes' },
 ];
 
@@ -184,17 +185,17 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Notes" />
-            <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Notes</h1>
-                    <p className="text-muted-foreground text-sm">
-                        Write cleanly with visual formatting buttons and starter layouts, highlight your key takeaway, and turn any note into a quick
-                        quiz.
+                    <p className="eyebrow-mono text-muted-foreground">Learn</p>
+                    <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Notes</h1>
+                    <p className="text-muted-foreground mt-1 text-sm">
+                        Write cleanly with visual formatting and starter layouts, highlight your key takeaway, and turn any note into a quick quiz.
                     </p>
                 </div>
 
-                <div className="grid items-start gap-6 lg:grid-cols-3">
-                    <Card className="lg:col-span-1">
+                <div className="grid items-start gap-5 lg:grid-cols-12">
+                    <Card className="lg:col-span-5">
                         <CardHeader>
                             <CardTitle>New Note</CardTitle>
                             <CardDescription>Format headings, bullets, and bold text visually as you type.</CardDescription>
@@ -267,7 +268,7 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                 className="h-7 px-2.5 text-xs"
                                                 onClick={() => applyTemplate(tpl.content)}
                                             >
-                                                <Sparkles className="mr-1 size-3" />
+                                                <LayoutTemplate className="mr-1 size-3" />
                                                 {tpl.label}
                                             </Button>
                                         ))}
@@ -310,7 +311,7 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                         </CardContent>
                     </Card>
 
-                    <Card className="lg:col-span-2">
+                    <Card className="lg:col-span-7">
                         <CardHeader className="space-y-4">
                             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                                 <div>
@@ -325,17 +326,13 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                 )}
                             </div>
 
-                            <div className="grid gap-2.5 sm:grid-cols-3">
-                                <div className="relative">
-                                    <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                                    <Input
-                                        value={searchInput}
-                                        onChange={(e) => handleSearchChange(e.target.value)}
-                                        placeholder="Search notes & takeaways..."
-                                        className="pl-9"
-                                        aria-label="Search notes"
-                                    />
-                                </div>
+                            <div className="grid gap-2.5 sm:grid-cols-[1.4fr_1fr_1fr]">
+                                <SearchInput
+                                    value={searchInput}
+                                    onValueChange={handleSearchChange}
+                                    placeholder="Search notes & takeaways…"
+                                    aria-label="Search notes"
+                                />
 
                                 <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
                                     <SelectTrigger aria-label="Filter by subject">
@@ -376,22 +373,33 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                         <article
                                             key={note.id}
                                             className={cn(
-                                                'flex flex-col justify-between rounded-lg border p-4 transition-colors',
-                                                note.is_pinned ? 'border-amber-500/45 bg-amber-500/5' : 'bg-card',
+                                                'hover-lift flex flex-col justify-between rounded-[20px] border p-4',
+                                                !note.is_pinned && 'surface-tile',
                                             )}
+                                            style={
+                                                note.is_pinned
+                                                    ? {
+                                                          backgroundColor: 'var(--md-tertiary-container)',
+                                                          color: 'var(--md-on-tertiary-container)',
+                                                          borderColor: 'var(--md-tertiary)',
+                                                      }
+                                                    : undefined
+                                            }
                                         >
                                             <div className="space-y-2.5">
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div className="min-w-0 flex-1 space-y-1">
                                                         <div className="flex flex-wrap items-center gap-1.5">
                                                             {note.is_pinned && (
-                                                                <Badge
-                                                                    variant="outline"
-                                                                    className="border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                                                                <span
+                                                                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                                    style={{
+                                                                        backgroundColor: 'color-mix(in srgb, currentColor 13%, transparent)',
+                                                                    }}
                                                                 >
-                                                                    <Pin className="mr-1 size-3" />
+                                                                    <Pin className="size-3" />
                                                                     Pinned
-                                                                </Badge>
+                                                                </span>
                                                             )}
                                                             <SubjectPill subject={note.subject} />
                                                         </div>
@@ -407,8 +415,9 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                     <div className="flex shrink-0 items-center gap-0.5">
                                                         <Button
                                                             type="button"
-                                                            size="sm"
+                                                            size="icon"
                                                             variant="ghost"
+                                                            className="size-8"
                                                             onClick={() => handleTogglePin(note)}
                                                             aria-label={note.is_pinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
                                                             title={note.is_pinned ? 'Unpin note' : 'Pin note'}
@@ -416,16 +425,15 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                             <Pin
                                                                 className={cn(
                                                                     'size-4',
-                                                                    note.is_pinned
-                                                                        ? 'fill-amber-500 text-amber-600 dark:text-amber-400'
-                                                                        : 'text-muted-foreground',
+                                                                    note.is_pinned ? 'fill-current opacity-90' : 'text-muted-foreground',
                                                                 )}
                                                             />
                                                         </Button>
                                                         <Button
                                                             type="button"
-                                                            size="sm"
+                                                            size="icon"
                                                             variant="ghost"
+                                                            className="size-8"
                                                             onClick={() => openEditModal(note)}
                                                             aria-label={`Edit ${note.title}`}
                                                         >
@@ -433,8 +441,9 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                         </Button>
                                                         <Button
                                                             type="button"
-                                                            size="sm"
+                                                            size="icon"
                                                             variant="ghost"
+                                                            className="size-8"
                                                             onClick={() => handleDelete(note)}
                                                             aria-label={`Delete ${note.title}`}
                                                         >
@@ -444,19 +453,40 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                 </div>
 
                                                 {note.summary && (
-                                                    <div className="bg-primary/5 border-primary/20 flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs leading-relaxed">
-                                                        <Lightbulb className="text-primary mt-0.5 size-3.5 shrink-0" />
+                                                    <div
+                                                        className={cn(
+                                                            'flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed',
+                                                            !note.is_pinned && 'bg-card border-border/60',
+                                                        )}
+                                                        style={
+                                                            note.is_pinned
+                                                                ? {
+                                                                      backgroundColor: 'color-mix(in srgb, currentColor 8%, transparent)',
+                                                                      borderColor: 'color-mix(in srgb, currentColor 18%, transparent)',
+                                                                  }
+                                                                : undefined
+                                                        }
+                                                    >
+                                                        <Lightbulb className="mt-0.5 size-3.5 shrink-0 opacity-85" />
                                                         <span className="line-clamp-2">{note.summary}</span>
                                                     </div>
                                                 )}
 
-                                                <p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed whitespace-pre-wrap">
+                                                <p
+                                                    className={cn(
+                                                        'line-clamp-3 text-xs leading-relaxed whitespace-pre-wrap',
+                                                        note.is_pinned ? 'opacity-80' : 'text-muted-foreground',
+                                                    )}
+                                                >
                                                     {previewPlainText(note.content)}
                                                 </p>
                                             </div>
 
-                                            <div className="mt-4 flex items-center justify-between gap-2 border-t pt-2.5 text-xs">
-                                                <span className="text-muted-foreground inline-flex items-center gap-1">
+                                            <div
+                                                className="mt-4 flex items-center justify-between gap-2 border-t pt-2.5 text-xs"
+                                                style={note.is_pinned ? { borderColor: 'color-mix(in srgb, currentColor 16%, transparent)' } : undefined}
+                                            >
+                                                <span className={cn('inline-flex items-center gap-1', note.is_pinned ? 'opacity-75' : 'text-muted-foreground')}>
                                                     <Clock className="size-3" />
                                                     {formatTimestamp(note.updated_at)}
                                                 </span>
@@ -465,10 +495,10 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
-                                                        className="h-7 px-2 text-xs"
+                                                        className="h-7 px-2.5 text-xs"
                                                         onClick={() => setViewingNote(note)}
                                                     >
-                                                        <Eye className="mr-1 size-3.5" />
+                                                        <Eye className="size-3.5" />
                                                         Read
                                                     </Button>
                                                     <Button
@@ -476,9 +506,17 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                                         variant="secondary"
                                                         size="sm"
                                                         className="h-7 px-2.5 text-xs"
+                                                        style={
+                                                            note.is_pinned
+                                                                ? {
+                                                                      backgroundColor: 'color-mix(in srgb, currentColor 14%, transparent)',
+                                                                      color: 'inherit',
+                                                                  }
+                                                                : undefined
+                                                        }
                                                         onClick={() => handleQuizFromNote(note)}
                                                     >
-                                                        <BrainCircuit className="mr-1 size-3.5" />
+                                                        <BrainCircuit className="size-3.5" />
                                                         Quiz Me
                                                     </Button>
                                                 </div>

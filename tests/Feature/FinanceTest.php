@@ -223,6 +223,54 @@ class FinanceTest extends TestCase
             ->post(route('finance.quick-log'), ['entry' => 'Transfer 300 gcash to unknownbank'])
             ->assertSessionHasErrors('entry');
 
+        // Multi-item Quick Log: "transfer 400 gcash to maya and 300 gcash to mari" logs both transfers atomically
+        $maya = FinanceAccount::factory()->for($user)->create([
+            'name' => 'Maya',
+            'kind' => FinanceAccountKind::Ewallet,
+            'initial_balance_cents' => 0,
+        ]);
+
+        $gcashBefore = $gcash->fresh()->computeLiveBalanceCents();
+        $mariBefore = $maribank->fresh()->computeLiveBalanceCents();
+
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), [
+                'entry' => 'transfer 400 gcash to maya and 300 gcash to mari',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame($gcashBefore - 70_000, $gcash->fresh()->computeLiveBalanceCents());
+        $this->assertSame(40_000, $maya->fresh()->computeLiveBalanceCents());
+        $this->assertSame($mariBefore + 30_000, $maribank->fresh()->computeLiveBalanceCents());
+
+        // "and" inside a normal description without a second amount stays a single transaction
+        $txCountBefore = $user->financeTransactions()->count();
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), [
+                'entry' => 'Food and drinks 150 gcash',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame($txCountBefore + 1, $user->financeTransactions()->count());
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'amount_cents' => 15_000,
+            'finance_account_id' => $gcash->id,
+            'description' => 'Food and drinks',
+        ]);
+
+        // If any item in a multi-item transfer fails validation, nothing is partially saved
+        $txCountBeforeFail = $user->financeTransactions()->count();
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), [
+                'entry' => 'transfer 100 gcash to maya and 200 gcash to unknownbank',
+            ])
+            ->assertSessionHasErrors('entry');
+
+        $this->assertSame($txCountBeforeFail, $user->financeTransactions()->count());
+
         $this->actingAs($user)
             ->post(route('finance.transactions.store'), [
                 'type' => FinanceType::Transfer->value,
