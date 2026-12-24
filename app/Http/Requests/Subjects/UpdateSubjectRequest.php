@@ -33,6 +33,13 @@ class UpdateSubjectRequest extends FormRequest
             ],
 
             'color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+
+            'weekly_target_minutes' => [
+                'nullable',
+                'integer',
+                'min:'.config('hub.subjects.min_weekly_target_minutes'),
+                'max:'.config('hub.subjects.max_weekly_target_minutes'),
+            ],
         ];
     }
 }

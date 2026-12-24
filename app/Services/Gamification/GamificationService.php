@@ -8,18 +8,24 @@ use Illuminate\Support\Facades\DB;
 
 class GamificationService
 {
+    private function levelBaseXp(): int
+    {
+        return max(1, (int) config('hub.xp.level_base', 50));
+    }
+
     public function xpForLevel(int $level): int
     {
         $level = max(1, $level);
 
-        return 50 * ($level - 1) * $level;
+        return $this->levelBaseXp() * ($level - 1) * $level;
     }
 
     public function levelForXp(int $xp): int
     {
         $xp = max(0, $xp);
+        $base = $this->levelBaseXp();
 
-        return (int) floor((1 + sqrt(1 + (4 * ($xp / 50)))) / 2);
+        return (int) floor((1 + sqrt(1 + (4 * ($xp / $base)))) / 2);
     }
 
     /**
@@ -113,6 +119,74 @@ class GamificationService
                 'awarded' => true,
                 'xp' => $xp,
                 'leveled_up' => $newLevel > $previousLevel,
+                'level' => $newLevel,
+            ];
+        });
+    }
+
+    /**
+     * @return array{awarded: bool, xp: int, leveled_up: bool, level: int}|null
+     */
+    public function revoke(User $user, string $sourceType, int $sourceId): ?array
+    {
+        return DB::transaction(function () use ($user, $sourceType, $sourceId): ?array {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+
+            $log = XpLog::query()
+                ->where('user_id', $lockedUser->id)
+                ->where('source_type', $sourceType)
+                ->where('source_id', $sourceId)
+                ->first();
+
+            if ($log === null) {
+                return null;
+            }
+
+            $revokedXp = (int) $log->xp_amount;
+            $log->delete();
+
+            $newTotalXp = max(0, ((int) $lockedUser->total_xp) - $revokedXp);
+            $newLevel = $this->levelForXp($newTotalXp);
+
+            $updates = [
+                'total_xp' => $newTotalXp,
+                'current_level' => $newLevel,
+            ];
+
+            // Roll back today's streak bump if no other XP logs remain for today.
+            $today = now()->startOfDay();
+            if (
+                $lockedUser->last_activity_date !== null
+                && $lockedUser->last_activity_date->isSameDay($today)
+                && ! XpLog::query()
+                    ->where('user_id', $lockedUser->id)
+                    ->where('created_at', '>=', $today)
+                    ->exists()
+            ) {
+                $previousLog = XpLog::query()
+                    ->where('user_id', $lockedUser->id)
+                    ->latest('created_at')
+                    ->first(['created_at']);
+
+                $previousDate = $previousLog?->created_at?->copy()->startOfDay();
+                $rolledStreak = $previousDate !== null && $previousDate->isSameDay($today->copy()->subDay())
+                    ? max(1, ((int) $lockedUser->current_streak) - 1)
+                    : 0;
+
+                $updates['last_activity_date'] = $previousDate?->toDateString();
+                $updates['current_streak'] = $rolledStreak;
+
+                if ((int) $lockedUser->longest_streak === (int) $lockedUser->current_streak) {
+                    $updates['longest_streak'] = $rolledStreak;
+                }
+            }
+
+            $lockedUser->forceFill($updates)->save();
+
+            return [
+                'awarded' => false,
+                'xp' => -$revokedXp,
+                'leveled_up' => false,
                 'level' => $newLevel,
             ];
         });

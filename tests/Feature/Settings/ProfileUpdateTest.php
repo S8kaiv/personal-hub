@@ -96,4 +96,28 @@ class ProfileUpdateTest extends TestCase
 
         $this->assertNotNull($user->fresh());
     }
+
+    public function test_preferred_currency_can_be_updated_and_rejects_unsupported_codes()
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'currency_code' => 'USD',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/settings/profile');
+
+        $this->assertSame('USD', $user->fresh()->currency_code);
+
+        $this->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'currency_code' => 'XYZ',
+            ])
+            ->assertSessionHasErrors('currency_code');
+    }
 }

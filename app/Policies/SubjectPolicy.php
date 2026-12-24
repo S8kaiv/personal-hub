@@ -7,6 +7,11 @@ use App\Models\User;
 
 class SubjectPolicy
 {
+    public function view(User $user, Subject $subject): bool
+    {
+        return $subject->user_id === $user->id;
+    }
+
     /**
      * Determine whether the user can update the model.
      */

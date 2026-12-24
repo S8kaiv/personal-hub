@@ -27,6 +27,12 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+
+            'currency_code' => [
+                'sometimes',
+                'string',
+                Rule::in(array_keys(config('hub.finance.currencies', []))),
+            ],
         ];
     }
 }

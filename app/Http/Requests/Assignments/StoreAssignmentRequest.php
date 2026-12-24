@@ -25,6 +25,12 @@ class StoreAssignmentRequest extends FormRequest
             'title' => ['required', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:2000'],
             'due_at' => ['nullable', 'date'],
+            'estimated_minutes' => [
+                'nullable',
+                'integer',
+                'min:'.config('hub.assignments.min_estimated_minutes'),
+                'max:'.config('hub.assignments.max_estimated_minutes'),
+            ],
             'priority' => ['required', Rule::enum(Priority::class)],
             'status' => ['sometimes', Rule::enum(WorkStatus::class)],
         ];

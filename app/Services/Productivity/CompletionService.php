@@ -2,9 +2,13 @@
 
 namespace App\Services\Productivity;
 
+use App\Enums\ExerciseStatus;
+use App\Enums\StudySessionStatus;
 use App\Enums\TaskRecurrence;
 use App\Enums\WorkStatus;
 use App\Models\Assignment;
+use App\Models\Exercise;
+use App\Models\StudySession;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Gamification\GamificationService;
@@ -29,7 +33,7 @@ class CompletionService
                     $user,
                     'assignment',
                     $assignment->id,
-                    Assignment::XP_REWARD,
+                    Assignment::xpReward(),
                     "Completed assignment: {$assignment->title}",
                 );
 
@@ -40,7 +44,7 @@ class CompletionService
                 $assignment->forceFill(['completed_at' => null])->save();
             }
 
-            return null;
+            return $this->gamification->revoke($user, 'assignment', $assignment->id);
         });
     }
 
@@ -70,7 +74,7 @@ class CompletionService
                     $user,
                     'task',
                     $task->id,
-                    Task::XP_REWARD,
+                    Task::xpReward(),
                     "Completed task: {$task->title}",
                 );
 
@@ -81,13 +85,73 @@ class CompletionService
                 $task->forceFill(['completed_at' => null])->save();
             }
 
-            return null;
+            return $this->gamification->revoke($user, 'task', $task->id);
+        });
+    }
+
+    /**
+     * @return array{awarded: bool, xp: int, leveled_up: bool, level: int}|null
+     */
+    public function syncStudySession(User $user, StudySession $studySession): ?array
+    {
+        return DB::transaction(function () use ($user, $studySession): ?array {
+            if ($studySession->status === StudySessionStatus::Completed) {
+                if ($studySession->completed_at === null) {
+                    $studySession->forceFill(['completed_at' => now()])->save();
+                }
+
+                $xp = $this->gamification->award(
+                    $user,
+                    'study_session',
+                    $studySession->id,
+                    StudySession::xpReward(),
+                    "Completed study session: {$studySession->title}",
+                );
+
+                return $xp['awarded'] ? $xp : null;
+            }
+
+            if ($studySession->completed_at !== null) {
+                $studySession->forceFill(['completed_at' => null])->save();
+            }
+
+            return $this->gamification->revoke($user, 'study_session', $studySession->id);
+        });
+    }
+
+    /**
+     * @return array{awarded: bool, xp: int, leveled_up: bool, level: int}|null
+     */
+    public function syncExercise(User $user, Exercise $exercise): ?array
+    {
+        return DB::transaction(function () use ($user, $exercise): ?array {
+            if ($exercise->status !== ExerciseStatus::Attempted) {
+                return null;
+            }
+
+            if ($exercise->attempted_at === null) {
+                $exercise->forceFill(['attempted_at' => now()])->save();
+            }
+
+            $xp = $this->gamification->award(
+                $user,
+                'exercise',
+                $exercise->id,
+                $exercise->xpReward(),
+                "Practiced {$exercise->difficulty->value} exercise",
+            );
+
+            return $xp['awarded'] ? $xp : null;
         });
     }
 
     private function spawnNextRecurringTask(Task $task): void
     {
-        $baseDate = ($task->due_date ?? now())->copy()->startOfDay();
+        // Anchor overdue/backdated recurring tasks to today so spawned occurrences always land in the future.
+        $today = now()->startOfDay();
+        $baseDate = $task->due_date !== null && $task->due_date->greaterThan($today)
+            ? $task->due_date->copy()->startOfDay()
+            : $today;
 
         $nextDueDate = match ($task->recurrence) {
             TaskRecurrence::Daily => $baseDate->addDay(),
