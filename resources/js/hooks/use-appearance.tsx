@@ -10,10 +10,10 @@ import { useCallback, useEffect, useState } from 'react';
 export type Appearance = 'light' | 'dark' | 'system';
 
 const APPEARANCE_KEY = 'appearance';
-const MATERIAL_THEME_KEY = 'pcake_material_theme_v1';
-const LEGACY_MATERIAL_THEME_KEY = 'personal_hub_material_theme_v1';
-const THEME_SYNC_EVENT = 'pcake:theme-changed';
-const LEGACY_THEME_SYNC_EVENT = 'personal-hub:theme-changed';
+const MATERIAL_THEME_KEY = 'pancake_material_theme_v1';
+const LEGACY_MATERIAL_THEME_KEYS = ['pcake_material_theme_v1', 'personal_hub_material_theme_v1'] as const;
+const THEME_SYNC_EVENT = 'pancake:theme-changed';
+const LEGACY_THEME_SYNC_EVENTS = ['pcake:theme-changed', 'personal-hub:theme-changed'] as const;
 
 const prefersDark = () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 
@@ -34,11 +34,16 @@ export function loadMaterialTheme(): MaterialThemeSettings {
     try {
         let raw = localStorage.getItem(MATERIAL_THEME_KEY);
         if (!raw) {
-            const legacy = localStorage.getItem(LEGACY_MATERIAL_THEME_KEY);
-            if (!legacy) return DEFAULT_THEME_SETTINGS;
-            raw = legacy;
-            localStorage.setItem(MATERIAL_THEME_KEY, legacy);
-            localStorage.removeItem(LEGACY_MATERIAL_THEME_KEY);
+            for (const legacyKey of LEGACY_MATERIAL_THEME_KEYS) {
+                const legacy = localStorage.getItem(legacyKey);
+                if (legacy) {
+                    raw = legacy;
+                    localStorage.setItem(MATERIAL_THEME_KEY, legacy);
+                    localStorage.removeItem(legacyKey);
+                    break;
+                }
+            }
+            if (!raw) return DEFAULT_THEME_SETTINGS;
         }
         const parsed = JSON.parse(raw) as Partial<MaterialThemeSettings>;
         const variant = VALID_VARIANTS.includes(parsed.variant as SchemeVariant) ? (parsed.variant as SchemeVariant) : DEFAULT_THEME_SETTINGS.variant;
@@ -132,10 +137,14 @@ export function useAppearance() {
 
         sync();
         window.addEventListener(THEME_SYNC_EVENT, sync);
-        window.addEventListener(LEGACY_THEME_SYNC_EVENT, sync);
+        for (const legacyEvent of LEGACY_THEME_SYNC_EVENTS) {
+            window.addEventListener(legacyEvent, sync);
+        }
         return () => {
             window.removeEventListener(THEME_SYNC_EVENT, sync);
-            window.removeEventListener(LEGACY_THEME_SYNC_EVENT, sync);
+            for (const legacyEvent of LEGACY_THEME_SYNC_EVENTS) {
+                window.removeEventListener(legacyEvent, sync);
+            }
         };
     }, []);
 

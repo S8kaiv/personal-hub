@@ -262,7 +262,7 @@ export function buildMaterialTokens(settings: MaterialThemeSettings, isDark: boo
         '--md-on-primary-fixed': onPrimaryFixed,
         '--md-tertiary-fixed-dim': tertiaryFixedDim,
 
-        // Layered Pcake roles
+        // Layered Pancake roles
         '--md-canvas': canvas,
         '--md-side': side,
         '--md-card': card,

@@ -1,6 +1,6 @@
 {
-  "name": "Pcake",
-  "short_name": "Pcake",
+  "name": "Pancake",
+  "short_name": "Pancake",
   "description": "A warm personal hub for assignments, study sessions, notes, and everyday wins.",
   "start_url": "/dashboard",
   "display": "standalone",

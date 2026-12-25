@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
         $colors = config('hub.colors');
 
         $user = User::query()->firstOrCreate(
-            ['email' => 'demo@pcake.test'],
+            ['email' => 'demo@pancake.test'],
             [
                 'name' => 'Vhynce Demo',
                 'currency_code' => config('hub.finance.default_currency'),

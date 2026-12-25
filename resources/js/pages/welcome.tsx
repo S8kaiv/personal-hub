@@ -106,7 +106,7 @@ export default function Welcome() {
                         A warm little hub for getting things done.
                     </h1>
                     <p data-hero-copy className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
-                        Pcake keeps your assignments, study sessions, notes and everyday wins in one cosy place. It cheers you on, and it never makes
+                        Pancake keeps your assignments, study sessions, notes and everyday wins in one cosy place. It cheers you on, and it never makes
                         you feel bad for taking a break.
                     </p>
                     <div data-hero-copy className="mt-8 flex flex-wrap gap-3">
@@ -138,7 +138,7 @@ export default function Welcome() {
 
                 <section
                     data-hero-preview
-                    aria-label="A peek at Pcake"
+                    aria-label="A peek at Pancake"
                     className="relative overflow-hidden rounded-[2rem] bg-[#1E120B] p-8 text-[#FFEBD2] shadow-[0_24px_60px_-28px_rgba(58,35,22,0.5)] dark:bg-[#2A1A14]"
                 >
                     <div className="pointer-events-none absolute -top-24 -right-20 size-64 rounded-full bg-[#D65A6A]/25 blur-3xl" />
@@ -190,7 +190,7 @@ export default function Welcome() {
             </main>
 
             <footer className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-6 py-6 text-xs sm:flex-row md:px-10">
-                <span className="text-muted-foreground">Pcake · a warm little hub.</span>
+                <span className="text-muted-foreground">Pancake · a warm little hub.</span>
                 <span className="text-muted-foreground">Made for steady days, not perfect ones.</span>
             </footer>
         </BrandScope>
