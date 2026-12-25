@@ -8,8 +8,8 @@
 
 @theme {
     --font-sans:
-        'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+        'Plus Jakarta Sans', ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -245,7 +245,7 @@
     }
 
     h1 {
-        letter-spacing: -0.03em;
+        letter-spacing: -0.025em;
     }
 
     button,

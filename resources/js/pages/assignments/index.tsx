@@ -3,7 +3,6 @@ import { DeadlineCountdown, isAssignmentDueSoon } from '@/components/productivit
 import { PriorityBadge } from '@/components/productivity/priority-badge';
 import { StatusBadge } from '@/components/productivity/status-badge';
 import { SubjectPill } from '@/components/productivity/subject-pill';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -466,16 +465,15 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                 )}
                             </div>
 
-                            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
+                            <div className="space-y-2.5">
                                 <SearchInput
                                     value={searchInput}
                                     onValueChange={handleSearchChange}
                                     placeholder="Search assignments…"
-                                    containerClassName="sm:col-span-2 xl:col-span-1"
                                     aria-label="Search assignments"
                                 />
-
-                                <Select value={filters.status || 'all'} onValueChange={(v) => applyFilters({ status: v === 'all' ? '' : v })}>
+                                <div className="grid gap-2 sm:grid-cols-3">
+                                    <Select value={filters.status || 'all'} onValueChange={(v) => applyFilters({ status: v === 'all' ? '' : v })}>
                                     <SelectTrigger aria-label="Filter by status">
                                         <SelectValue placeholder="All Statuses" />
                                     </SelectTrigger>
@@ -513,6 +511,7 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                         ))}
                                     </SelectContent>
                                 </Select>
+                                </div>
                             </div>
                         </CardHeader>
 
@@ -550,63 +549,95 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                             <li
                                                 key={assignment.id}
                                                 className={cn(
-                                                    'space-y-3 rounded-lg border p-4 transition-colors',
-                                                    overdue ? 'border-rose-500/45 bg-rose-500/5' : completed ? 'bg-muted/30 opacity-80' : 'bg-card',
+                                                    'space-y-3 rounded-2xl border p-4',
+                                                    completed ? 'surface-tile opacity-80' : 'bg-card',
                                                 )}
+                                                style={
+                                                    overdue
+                                                        ? {
+                                                              borderColor: 'var(--md-error)',
+                                                              backgroundColor: 'color-mix(in srgb, var(--md-error-container) 24%, var(--card))',
+                                                          }
+                                                        : undefined
+                                                }
                                             >
-                                                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                                                    <div className="min-w-0 flex-1 space-y-2">
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <h3 className={cn('font-semibold', completed && 'text-muted-foreground line-through')}>
-                                                                {assignment.title}
-                                                            </h3>
-                                                            <DeadlineCountdown dueAt={assignment.due_at} completed={completed} />
-                                                            {unscheduledRisk && (
-                                                                <Badge
-                                                                    variant="outline"
-                                                                    className="border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                                                                >
-                                                                    <AlertTriangle className="mr-1 size-3" />
-                                                                    Unscheduled Effort
-                                                                </Badge>
+                                                <div className="space-y-2.5">
+                                                    <div className="flex items-start justify-between gap-3">
+                                                        <div className="min-w-0 flex-1 space-y-1.5">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <h3 className={cn('text-base font-semibold tracking-[-0.015em]', completed && 'text-muted-foreground line-through')}>
+                                                                    {assignment.title}
+                                                                </h3>
+                                                                <DeadlineCountdown dueAt={assignment.due_at} completed={completed} />
+                                                                {unscheduledRisk && (
+                                                                    <span
+                                                                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                                        style={{ backgroundColor: 'var(--c-warn-ctr)', color: 'var(--on-c-warn-ctr)' }}
+                                                                    >
+                                                                        <AlertTriangle className="size-3" />
+                                                                        Unscheduled effort
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            {assignment.description && (
+                                                                <p className="text-muted-foreground line-clamp-2 text-sm whitespace-pre-line">
+                                                                    {assignment.description}
+                                                                </p>
                                                             )}
                                                         </div>
 
-                                                        {assignment.description && (
-                                                            <p className="text-muted-foreground line-clamp-2 text-sm whitespace-pre-line">
-                                                                {assignment.description}
-                                                            </p>
-                                                        )}
-
-                                                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                                            <SubjectPill subject={assignment.subject} />
-                                                            <PriorityBadge priority={assignment.priority} />
-                                                            <StatusBadge status={assignment.status} />
-                                                            <span
-                                                                className={cn(
-                                                                    'inline-flex items-center gap-1 text-xs',
-                                                                    overdue
-                                                                        ? 'font-medium text-rose-600 dark:text-rose-400'
-                                                                        : 'text-muted-foreground',
-                                                                )}
+                                                        <div className="flex shrink-0 items-center gap-0.5">
+                                                            <Button
+                                                                type="button"
+                                                                size="icon"
+                                                                variant="ghost"
+                                                                className="size-8"
+                                                                onClick={() => openEditModal(assignment)}
+                                                                aria-label={`Edit ${assignment.title}`}
                                                             >
-                                                                <CalendarClock className="size-3.5" />
-                                                                {formatDueAt(assignment.due_at)}
-                                                            </span>
+                                                                <Pencil className="size-3.5" />
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="icon"
+                                                                variant="ghost"
+                                                                className="size-8"
+                                                                onClick={() => handleDelete(assignment)}
+                                                                aria-label={`Delete ${assignment.title}`}
+                                                            >
+                                                                <Trash2 className="text-destructive size-3.5" />
+                                                            </Button>
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <SubjectPill subject={assignment.subject} />
+                                                        <PriorityBadge priority={assignment.priority} />
+                                                        <StatusBadge status={assignment.status} />
+                                                        <span
+                                                            className={cn(
+                                                                'inline-flex items-center gap-1 text-xs',
+                                                                overdue ? 'text-destructive font-semibold' : 'text-muted-foreground',
+                                                            )}
+                                                        >
+                                                            <CalendarClock className="size-3.5" />
+                                                            {formatDueAt(assignment.due_at)}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
                                                         {!completed && (
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="outline"
+                                                                className="h-8 px-3 text-xs"
                                                                 onClick={() => openScheduleModal(assignment)}
                                                                 title="Schedule a study focus block for this assignment"
                                                             >
-                                                                <Timer className="mr-1.5 size-3.5" />
-                                                                Schedule Block
+                                                                <Timer className="size-3.5" />
+                                                                Schedule block
                                                             </Button>
                                                         )}
 
@@ -615,7 +646,7 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                                             onValueChange={(v) => handleStatusChange(assignment, v as WorkStatus)}
                                                         >
                                                             <SelectTrigger
-                                                                className="h-8 w-[124px] text-xs"
+                                                                className="h-8 w-[132px] rounded-full text-xs"
                                                                 aria-label={`Change status for ${assignment.title}`}
                                                             >
                                                                 <SelectValue />
@@ -632,10 +663,11 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="outline"
+                                                                className="ml-auto h-8 px-3 text-xs"
                                                                 onClick={() => handleStatusChange(assignment, 'todo')}
                                                                 title="Reopen assignment"
                                                             >
-                                                                <RotateCcw className="mr-1.5 size-3.5" />
+                                                                <RotateCcw className="size-3.5" />
                                                                 Reopen
                                                             </Button>
                                                         ) : (
@@ -643,32 +675,13 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="secondary"
+                                                                className="ml-auto h-8 px-3.5 text-xs"
                                                                 onClick={() => handleStatusChange(assignment, 'completed')}
                                                             >
-                                                                <CheckCircle2 className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
+                                                                <CheckCircle2 className="size-3.5" style={{ color: 'var(--c-ok)' }} />
                                                                 Complete
                                                             </Button>
                                                         )}
-
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => openEditModal(assignment)}
-                                                            aria-label={`Edit ${assignment.title}`}
-                                                        >
-                                                            <Pencil className="size-4" />
-                                                        </Button>
-
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            onClick={() => handleDelete(assignment)}
-                                                            aria-label={`Delete ${assignment.title}`}
-                                                        >
-                                                            <Trash2 className="text-destructive size-4" />
-                                                        </Button>
                                                     </div>
                                                 </div>
 

@@ -715,9 +715,9 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                 )}
 
                 <Card>
-                    <CardContent className="space-y-2.5 pt-5">
-                        <form onSubmit={handleQuickLog} className="flex flex-col gap-2 sm:flex-row">
-                            <div className="surface-tile flex flex-1 items-center rounded-full border border-input px-3.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                    <CardContent className="space-y-3 p-4 sm:p-5">
+                        <form onSubmit={handleQuickLog} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <div className="surface-tile flex flex-1 items-center rounded-full border border-transparent px-3.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
                                 <Zap className="text-primary size-4 shrink-0" />
                                 <Input
                                     value={quickForm.data.entry}
