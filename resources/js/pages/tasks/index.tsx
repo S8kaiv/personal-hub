@@ -294,9 +294,9 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                 </div>
 
                 <Card>
-                    <CardContent className="pt-5">
+                    <CardContent className="p-4 sm:p-5">
                         <form onSubmit={handleQuickCapture} className="space-y-3">
-                            <div className="surface-tile flex flex-col gap-2 rounded-2xl border border-input p-2 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:flex-row sm:items-center sm:rounded-full sm:pl-4">
+                            <div className="surface-tile flex flex-col gap-2 rounded-2xl border border-transparent p-1.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:flex-row sm:items-center sm:rounded-full sm:pl-4">
                                 <Input
                                     value={captureForm.data.title}
                                     onChange={(e) => captureForm.setData('title', e.target.value)}
@@ -310,7 +310,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                     aria-label="Quick capture action or habit"
                                     required
                                 />
-                                <Button type="submit" disabled={captureForm.processing || !captureForm.data.title.trim()} className="shrink-0">
+                                <Button type="submit" size="sm" disabled={captureForm.processing || !captureForm.data.title.trim()} className="h-9 shrink-0 px-4">
                                     <Plus className="size-4" />
                                     {captureForm.data.recurrence !== 'none' ? 'Add habit' : 'Capture'}
                                 </Button>

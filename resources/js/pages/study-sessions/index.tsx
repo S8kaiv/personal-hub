@@ -340,124 +340,135 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
             <li
                 key={session.id}
                 className={cn(
-                    'rounded-lg border p-4 transition-colors',
-                    isRunningThis
-                        ? 'border-primary/50 bg-primary/5'
-                        : pastDue
-                          ? 'border-amber-500/45 bg-amber-500/5'
-                          : completed || skipped
-                            ? 'bg-muted/30 opacity-85'
-                            : 'bg-card',
+                    'space-y-3 rounded-2xl border p-4',
+                    isRunningThis ? 'border-primary bg-[var(--md-primary-container)]/25' : completed || skipped ? 'surface-tile opacity-85' : 'bg-card',
                 )}
+                style={
+                    pastDue && !isRunningThis
+                        ? {
+                              borderColor: 'var(--c-warn)',
+                              backgroundColor: 'color-mix(in srgb, var(--c-warn-ctr) 24%, var(--card))',
+                          }
+                        : undefined
+                }
             >
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                    <div className="min-w-0 flex-1 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h4 className={cn('font-semibold', (completed || skipped) && 'text-muted-foreground line-through')}>{session.title}</h4>
+                            <h4 className={cn('text-base font-semibold tracking-[-0.015em]', (completed || skipped) && 'text-muted-foreground line-through')}>
+                                {session.title}
+                            </h4>
                             {pastDue && (
-                                <Badge variant="outline" className="border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                                    <AlertTriangle className="mr-1 size-3" />
-                                    Missed Window
-                                </Badge>
+                                <span
+                                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                    style={{ backgroundColor: 'var(--c-warn-ctr)', color: 'var(--on-c-warn-ctr)' }}
+                                >
+                                    <AlertTriangle className="size-3" />
+                                    Missed window
+                                </span>
                             )}
                         </div>
-
                         {session.notes && <p className="text-muted-foreground line-clamp-2 text-sm whitespace-pre-line">{session.notes}</p>}
-
-                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            <SubjectPill subject={session.subject} />
-                            {session.assignment && (
-                                <Badge variant="outline" className="max-w-48 text-xs">
-                                    <ClipboardList className="mr-1 size-3 shrink-0" />
-                                    <span className="truncate">{session.assignment.title}</span>
-                                </Badge>
-                            )}
-                            <StudySessionStatusBadge status={session.status} />
-                            <Badge variant="secondary" className="text-xs font-medium">
-                                <Clock className="mr-1 size-3" />
-                                {completed && session.actual_minutes
-                                    ? `${formatDuration(session.actual_minutes)} focused`
-                                    : formatDuration(session.duration_minutes)}
-                            </Badge>
-                            <span
-                                className={cn(
-                                    'inline-flex items-center gap-1 text-xs',
-                                    pastDue ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-muted-foreground',
-                                )}
-                            >
-                                <CalendarClock className="size-3.5" />
-                                {formatScheduledAt(session.scheduled_at)}
-                            </span>
-                        </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
-                        {pastDue && (
-                            <>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-8 px-2.5 text-xs"
-                                    onClick={() => handleQuickReschedule(session, 'later_today')}
-                                >
-                                    Later Today (+2h)
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-8 px-2.5 text-xs"
-                                    onClick={() => handleQuickReschedule(session, 'tomorrow')}
-                                >
-                                    Tomorrow
-                                </Button>
-                            </>
-                        )}
+                    <div className="flex shrink-0 items-center gap-0.5">
+                        <Button type="button" size="icon" variant="ghost" className="size-8" onClick={() => openEditModal(session)} aria-label={`Edit ${session.title}`}>
+                            <Pencil className="size-3.5" />
+                        </Button>
+                        <Button type="button" size="icon" variant="ghost" className="size-8" onClick={() => handleDelete(session)} aria-label={`Delete ${session.title}`}>
+                            <Trash2 className="text-destructive size-3.5" />
+                        </Button>
+                    </div>
+                </div>
 
-                        {session.status === 'planned' ? (
-                            <>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={isRunningThis ? 'secondary' : 'default'}
-                                    onClick={() => handleStartFocus(session)}
-                                >
-                                    <Play className="mr-1.5 size-3.5" />
-                                    {isRunningThis ? 'Focusing' : 'Start Focus'}
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={() => handleStatusChange(session, 'completed')}
-                                    title="Mark completed without using timer"
-                                >
-                                    <CheckCircle2 className="mr-1.5 size-3.5 text-emerald-600 dark:text-emerald-400" />
-                                    Done
-                                </Button>
-                            </>
-                        ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                    <SubjectPill subject={session.subject} />
+                    {session.assignment && (
+                        <Badge variant="outline" className="max-w-52 text-xs">
+                            <ClipboardList className="mr-1 size-3 shrink-0" />
+                            <span className="truncate">{session.assignment.title}</span>
+                        </Badge>
+                    )}
+                    <StudySessionStatusBadge status={session.status} />
+                    <Badge variant="secondary" className="text-xs font-medium">
+                        <Clock className="mr-1 size-3" />
+                        {completed && session.actual_minutes
+                            ? `${formatDuration(session.actual_minutes)} focused`
+                            : formatDuration(session.duration_minutes)}
+                    </Badge>
+                    <span
+                        className={cn(
+                            'inline-flex items-center gap-1 text-xs',
+                            pastDue ? 'font-semibold' : 'text-muted-foreground',
+                        )}
+                        style={pastDue ? { color: 'var(--c-warn)' } : undefined}
+                    >
+                        <CalendarClock className="size-3.5" />
+                        {formatScheduledAt(session.scheduled_at)}
+                    </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
+                    {pastDue && (
+                        <>
                             <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                onClick={() => handleStatusChange(session, 'planned')}
-                                title="Return to Planned"
+                                className="h-8 px-3 text-xs"
+                                onClick={() => handleQuickReschedule(session, 'later_today')}
                             >
-                                <RotateCcw className="mr-1.5 size-3.5" />
-                                Replan
+                                Later today (+2h)
                             </Button>
-                        )}
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-8 px-3 text-xs"
+                                onClick={() => handleQuickReschedule(session, 'tomorrow')}
+                            >
+                                Tomorrow
+                            </Button>
+                        </>
+                    )}
 
-                        <Button type="button" size="sm" variant="ghost" onClick={() => openEditModal(session)} aria-label={`Edit ${session.title}`}>
-                            <Pencil className="size-4" />
+                    {session.status === 'planned' ? (
+                        <>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={isRunningThis ? 'secondary' : 'default'}
+                                className="h-8 px-3.5 text-xs"
+                                onClick={() => handleStartFocus(session)}
+                            >
+                                <Play className="size-3.5" />
+                                {isRunningThis ? 'Focusing' : 'Start focus'}
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="ml-auto h-8 px-3.5 text-xs"
+                                onClick={() => handleStatusChange(session, 'completed')}
+                                title="Mark completed without using timer"
+                            >
+                                <CheckCircle2 className="size-3.5" style={{ color: 'var(--c-ok)' }} />
+                                Done
+                            </Button>
+                        </>
+                    ) : (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => handleStatusChange(session, 'planned')}
+                            title="Return to Planned"
+                        >
+                            <RotateCcw className="size-3.5" />
+                            Replan
                         </Button>
-
-                        <Button type="button" size="sm" variant="ghost" onClick={() => handleDelete(session)} aria-label={`Delete ${session.title}`}>
-                            <Trash2 className="text-destructive size-4" />
-                        </Button>
-                    </div>
+                    )}
                 </div>
             </li>
         );
