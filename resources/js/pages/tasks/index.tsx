@@ -1,3 +1,4 @@
+import { CollapsibleReveal } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { SwipeableRow } from '@/components/motion';
 import { PriorityBadge } from '@/components/productivity/priority-badge';
@@ -348,8 +349,8 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                             </div>
                             <InputError message={captureForm.errors.title} />
 
-                            <div className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
-                                <div className="surface-track inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                                <div className="surface-track grid w-full grid-cols-4 items-center gap-0.5 rounded-full p-0.5 sm:inline-flex sm:w-auto">
                                     {CADENCE_OPTIONS.map((opt) => {
                                         const active = captureForm.data.recurrence === opt.value;
                                         return (
@@ -364,13 +365,13 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                     })
                                                 }
                                                 className={cn(
-                                                    'pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+                                                    'pressable inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap sm:px-3 sm:py-1',
                                                     active
                                                         ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
                                                         : 'text-muted-foreground hover:text-foreground',
                                                 )}
                                             >
-                                                {opt.value !== 'none' && <Repeat className="size-3" />}
+                                                {opt.value !== 'none' && active && <Repeat className="size-3 shrink-0" />}
                                                 {opt.label}
                                             </button>
                                         );
@@ -378,38 +379,41 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                 </div>
 
                                 {captureForm.data.recurrence === 'none' && (
-                                    <div className="surface-track inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5">
-                                        <button
-                                            type="button"
-                                            onClick={() => captureForm.setData('schedule_today', true)}
-                                            className={cn(
-                                                'pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
-                                                captureForm.data.schedule_today
-                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
-                                                    : 'text-muted-foreground hover:text-foreground',
-                                            )}
-                                        >
-                                            <Sun className="size-3" />
-                                            Today
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => captureForm.setData('schedule_today', false)}
-                                            className={cn(
-                                                'pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
-                                                !captureForm.data.schedule_today
-                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
-                                                    : 'text-muted-foreground hover:text-foreground',
-                                            )}
-                                        >
-                                            <Inbox className="size-3" />
-                                            Inbox
-                                        </button>
+                                    <div className="flex items-center justify-between gap-2 sm:w-auto">
+                                        <span className="text-muted-foreground pl-1 text-xs font-medium sm:hidden">Schedule for</span>
+                                        <div className="surface-track inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => captureForm.setData('schedule_today', true)}
+                                                className={cn(
+                                                    'pressable inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap sm:py-1',
+                                                    captureForm.data.schedule_today
+                                                        ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                        : 'text-muted-foreground hover:text-foreground',
+                                                )}
+                                            >
+                                                <Sun className="size-3 shrink-0" />
+                                                Today
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => captureForm.setData('schedule_today', false)}
+                                                className={cn(
+                                                    'pressable inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap sm:py-1',
+                                                    !captureForm.data.schedule_today
+                                                        ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                        : 'text-muted-foreground hover:text-foreground',
+                                                )}
+                                            >
+                                                <Inbox className="size-3 shrink-0" />
+                                                Inbox
+                                            </button>
+                                        </div>
                                     </div>
                                 )}
                             </div>
 
-                            {captureForm.data.recurrence !== 'none' && (
+                            <CollapsibleReveal open={captureForm.data.recurrence !== 'none'}>
                                 <Input
                                     value={captureForm.data.description}
                                     onChange={(e) => captureForm.setData('description', e.target.value)}
@@ -418,7 +422,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                     maxLength={200}
                                     aria-label="Habit trigger cue"
                                 />
-                            )}
+                            </CollapsibleReveal>
                         </form>
                     </CardContent>
                 </Card>
@@ -488,23 +492,21 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                             </button>
                         </div>
 
-                        {filtersOpen && (
-                            <div className="sm:hidden">
-                                <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
-                                    <SelectTrigger className="h-9 w-full rounded-xl text-xs" aria-label="Filter by subject">
-                                        <SelectValue placeholder="All Subjects" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All Subjects</SelectItem>
-                                        {subjects.map((subject) => (
-                                            <SelectItem key={subject.id} value={String(subject.id)}>
-                                                {subject.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        )}
+                        <CollapsibleReveal open={filtersOpen} className="sm:hidden">
+                            <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
+                                <SelectTrigger className="h-9 w-full rounded-xl text-xs" aria-label="Filter by subject">
+                                    <SelectValue placeholder="All Subjects" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">All Subjects</SelectItem>
+                                    {subjects.map((subject) => (
+                                        <SelectItem key={subject.id} value={String(subject.id)}>
+                                            {subject.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </CollapsibleReveal>
 
                         {/* Horizontally scrollable 1-tap view tabs */}
                         <div className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="Action views">

@@ -1,5 +1,5 @@
 import InputError from '@/components/input-error';
-import { SegmentedXpBar, StaggerItem, SwipeableRow } from '@/components/motion';
+import { SegmentedXpBar, SwipeableRow } from '@/components/motion';
 import { DeadlineCountdown } from '@/components/productivity/deadline-countdown';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -332,8 +332,7 @@ export default function Dashboard({
                 )}
 
                 {/* 2. Unified Progress Band */}
-                <StaggerItem index={0}>
-                    <section aria-label="Your progress" className="hero-material overflow-hidden rounded-[24px]">
+                <section aria-label="Your progress" className="hero-material overflow-hidden rounded-[24px]">
                         <div className="p-5 sm:px-6 sm:py-5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
@@ -409,11 +408,9 @@ export default function Dashboard({
                             </Link>
                         </div>
                     </section>
-                </StaggerItem>
 
                 {/* 3. Today's Agenda — 1 unified card on mobile (hairline-divided), 2 matched cards (7+5) on desktop */}
-                <StaggerItem index={1}>
-                    <div className="bg-card text-card-foreground divide-y divide-border/50 rounded-[24px] border border-border/50 @[780px]:grid @[780px]:grid-cols-12 @[780px]:items-stretch @[780px]:gap-4 @[780px]:divide-y-0 @[780px]:border-0 @[780px]:bg-transparent">
+                <div className="bg-card text-card-foreground divide-y divide-border/50 rounded-[24px] border border-border/50 @[780px]:grid @[780px]:grid-cols-12 @[780px]:items-stretch @[780px]:gap-4 @[780px]:divide-y-0 @[780px]:border-0 @[780px]:bg-transparent">
                         {/* Today's Tasks */}
                         <section
                             aria-labelledby="heading-tasks"
@@ -639,11 +636,9 @@ export default function Dashboard({
                             )}
                         </section>
                     </div>
-                </StaggerItem>
 
                 {/* 4. Glance Bento (Up Next Strip + 2-Up Practice/Money Widgets) + Native Recent Activity Feed */}
-                <StaggerItem index={2}>
-                    <div className="grid items-stretch gap-4 @[860px]:grid-cols-12">
+                <div className="grid items-stretch gap-4 @[860px]:grid-cols-12">
                         {/* Left (7 cols on desktop): Compact Up Next Strip + 2-Up Native Widget Grid */}
                         <div className="flex min-w-0 flex-col gap-3 @[860px]:col-span-7">
                             {/* Compact Up Next Strip */}
@@ -894,7 +889,6 @@ export default function Dashboard({
                             </Card>
                         </section>
                     </div>
-                </StaggerItem>
             </div>
         </AppLayout>
     );

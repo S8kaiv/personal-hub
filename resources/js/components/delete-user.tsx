@@ -1,3 +1,4 @@
+import { HoldConfirmButton } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,15 +12,17 @@ export default function DeleteUser() {
     const passwordInput = useRef<HTMLInputElement>(null);
     const { data, setData, delete: destroy, processing, reset, errors, clearErrors } = useForm({ password: '' });
 
-    const deleteUser: FormEventHandler = (e) => {
-        e.preventDefault();
-
+    const submitDelete = () => {
         destroy(route('profile.destroy'), {
             preserveScroll: true,
             onSuccess: () => closeModal(),
             onError: () => passwordInput.current?.focus(),
             onFinish: () => reset(),
         });
+    };
+
+    const handleFormSubmit: FormEventHandler = (e) => {
+        e.preventDefault();
     };
 
     const closeModal = () => {
@@ -60,7 +63,7 @@ export default function DeleteUser() {
                                 Once your account is deleted, all of its resources and data will also be permanently deleted. Please enter your
                                 password to confirm.
                             </DialogDescription>
-                            <form className="space-y-5" onSubmit={deleteUser}>
+                            <form className="space-y-5" onSubmit={handleFormSubmit}>
                                 <div className="grid gap-2">
                                     <Label htmlFor="password" className="sr-only">
                                         Password
@@ -82,14 +85,14 @@ export default function DeleteUser() {
 
                                 <DialogFooter>
                                     <DialogClose asChild>
-                                        <Button variant="secondary" onClick={closeModal}>
+                                        <Button type="button" variant="secondary" onClick={closeModal}>
                                             Cancel
                                         </Button>
                                     </DialogClose>
 
-                                    <Button variant="destructive" disabled={processing} asChild>
-                                        <button type="submit">Delete account</button>
-                                    </Button>
+                                    <HoldConfirmButton onConfirm={submitDelete} disabled={processing} holdingLabel="Keep holding…">
+                                        Hold to delete account
+                                    </HoldConfirmButton>
                                 </DialogFooter>
                             </form>
                         </DialogContent>

@@ -13,6 +13,18 @@ use Illuminate\Support\Str;
 class QuickFinanceParser
 {
     /** @var list<string> */
+    private const INCOME_KEYWORDS = [
+        'received', 'credited', 'deposit', 'deposited', 'salary', 'sweldo', 'allowance',
+        'baon', 'payday', 'payroll', 'freelance', 'bonus', 'stipend', 'scholarship',
+        'refund', 'cashback', 'income',
+    ];
+
+    /** @var list<string> */
+    private const TRANSFER_FUZZY_VERBS = [
+        'transfer', 'transferred', 'withdraw', 'withdrew',
+    ];
+
+    /** @var list<string> */
     private const PREFIX_STOP_WORDS = [
         'the', 'and', 'for', 'from', 'into', 'via', 'with', 'using', 'paid', 'payment',
         'sent', 'received', 'credited', 'deposit', 'deposited', 'transfer', 'transferred',
@@ -50,9 +62,9 @@ class QuickFinanceParser
         foreach ($chunks as $index => $chunk) {
             $candidate = $chunk;
 
-            if ($index === 0 && preg_match('/^\s*(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i', $chunk) === 1) {
+            if ($index === 0 && $this->hasTransferVerb($chunk)) {
                 $carryTransferVerb = true;
-            } elseif ($carryTransferVerb && preg_match('/\b(?:to|into)\b|->|→/i', $chunk) === 1 && preg_match('/\b(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i', $chunk) !== 1) {
+            } elseif ($carryTransferVerb && preg_match('/\b(?:to|into)\b|->|→/i', $chunk) === 1 && ! $this->hasTransferVerb($chunk)) {
                 $candidate = "transfer {$chunk}";
             }
 
@@ -143,7 +155,7 @@ class QuickFinanceParser
         $hits = $this->matchAccountHits($text, $accounts);
         $defaultAccount = $defaultAccountId !== null ? $accounts->firstWhere('id', $defaultAccountId) : null;
 
-        $hasExplicitTransferVerb = preg_match('/\b(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i', $text) === 1;
+        $hasExplicitTransferVerb = $this->hasTransferVerb($text);
         $hasTransferCue = $hasExplicitTransferVerb
             || (count($hits) >= 2 && preg_match('/\b(?:to|into)\b|->|→/i', $text) === 1);
 
@@ -172,8 +184,10 @@ class QuickFinanceParser
                 $financeAccountId = $hits[0]['account']->id ?? $defaultAccountId;
             }
         } else {
-            $isIncome = preg_match('/\b(received|credited|deposit|deposited|salary|sweldo|allowance|baon|payday|payroll|freelance|bonus|stipend|scholarship|refund|cashback|income)\b/i', $text) === 1
-                || preg_match('/^\s*\+/', $text) === 1;
+            $isIncome = preg_match('/^\s*\+/', $text) === 1
+                || $this->matchesKeywordList($text, self::INCOME_KEYWORDS)
+                || ($this->matchCategoryId($user, $text, FinanceType::Income) !== null
+                    && $this->matchCategoryId($user, $text, FinanceType::Expense) === null);
 
             $type = $isIncome ? FinanceType::Income : FinanceType::Expense;
             $financeAccountId = $hits[0]['account']->id
@@ -440,7 +454,118 @@ class QuickFinanceParser
             }
         }
 
+        // Pass 4: 1-edit typo fallback for 6+ char category words and built-in keywords (e.g. "allowane" -> Allowance)
+        $inputWords = $this->extractWords($lowerText);
+        foreach ($categories as $category) {
+            $catWords = preg_split('/[^a-z0-9]+/i', mb_strtolower($category->name)) ?: [];
+            foreach ($catWords as $catWord) {
+                if (strlen($catWord) < 6 || in_array($catWord, $wordStopList, true)) {
+                    continue;
+                }
+                foreach ($inputWords as $inputWord) {
+                    if ($this->isCloseTypo($inputWord, $catWord)) {
+                        return $category->id;
+                    }
+                }
+            }
+        }
+
+        foreach ($keywordGroups as $groupKey => $keywords) {
+            foreach ($keywords as $keyword) {
+                $kw = mb_strtolower((string) $keyword);
+                if (strlen($kw) < 6 || str_contains($kw, ' ')) {
+                    continue;
+                }
+                foreach ($inputWords as $inputWord) {
+                    if ($this->isCloseTypo($inputWord, $kw)) {
+                        $matchedCategory = $categories->first(
+                            fn (FinanceCategory $c) => str_contains(mb_strtolower($c->name), mb_strtolower((string) $groupKey))
+                        );
+                        if ($matchedCategory !== null) {
+                            return $matchedCategory->id;
+                        }
+                    }
+                }
+            }
+        }
+
         return null;
+    }
+
+    private function hasTransferVerb(string $text): bool
+    {
+        if (preg_match('/\b(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i', $text) === 1) {
+            return true;
+        }
+
+        return $this->matchesKeywordList($text, self::TRANSFER_FUZZY_VERBS);
+    }
+
+    /**
+     * @param  list<string>  $keywords
+     */
+    private function matchesKeywordList(string $text, array $keywords): bool
+    {
+        $words = $this->extractWords(mb_strtolower($text));
+
+        foreach ($words as $word) {
+            foreach ($keywords as $keyword) {
+                if ($word === $keyword || $this->isCloseTypo($word, $keyword)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractWords(string $lowerText): array
+    {
+        if (preg_match_all('/\b([a-z]{3,})\b/', $lowerText, $matches) > 0) {
+            return $matches[1];
+        }
+
+        return [];
+    }
+
+    /**
+     * Conservative 1-edit Damerau-Levenshtein typo check (omission, insertion, substitution,
+     * or single adjacent transposition) restricted to 6+ char targets sharing the first letter.
+     */
+    private function isCloseTypo(string $word, string $target): bool
+    {
+        $tLen = strlen($target);
+        $wLen = strlen($word);
+
+        if ($tLen < 6 || $wLen < 5 || abs($wLen - $tLen) > 1 || $word[0] !== $target[0]) {
+            return false;
+        }
+
+        if (levenshtein($word, $target) <= 1) {
+            return true;
+        }
+
+        // Single adjacent character transposition (e.g. "recieved" <-> "received", "trasnfer" <-> "transfer")
+        if ($wLen === $tLen) {
+            $diffs = [];
+            for ($i = 0; $i < $wLen; $i++) {
+                if ($word[$i] !== $target[$i]) {
+                    $diffs[] = $i;
+                    if (count($diffs) > 2) {
+                        return false;
+                    }
+                }
+            }
+
+            if (count($diffs) === 2 && $diffs[1] === $diffs[0] + 1) {
+                return $word[$diffs[0]] === $target[$diffs[1]] && $word[$diffs[1]] === $target[$diffs[0]];
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -76,17 +76,28 @@ class FinanceController extends Controller
             $account->setAttribute('current_balance_cents', $liveBalance);
         });
 
+        $selectedAccount = ($filters['account_id'] !== '' && ctype_digit($filters['account_id']))
+            ? $accounts->firstWhere('id', (int) $filters['account_id'])
+            : null;
+
+        $applyWalletScope = static function ($q) use ($selectedAccount, $accounts): void {
+            if ($selectedAccount !== null) {
+                $q->where('finance_account_id', $selectedAccount->id);
+            } elseif ($accounts->isNotEmpty()) {
+                $q->whereNotNull('finance_account_id');
+            }
+        };
+
         $categories = $user->financeCategories()
             ->withSum([
-                'transactions as month_total_cents' => fn ($q) => $q->whereBetween('occurred_on', [$monthStart, $monthEnd]),
+                'transactions as month_total_cents' => function ($q) use ($monthStart, $monthEnd, $applyWalletScope): void {
+                    $q->whereBetween('occurred_on', [$monthStart, $monthEnd]);
+                    $applyWalletScope($q);
+                },
             ], 'amount_cents')
             ->orderBy('type')
             ->orderBy('name')
             ->get();
-
-        $selectedAccount = ($filters['account_id'] !== '' && ctype_digit($filters['account_id']))
-            ? $accounts->firstWhere('id', (int) $filters['account_id'])
-            : null;
 
         $monthTxBase = fn () => $user->financeTransactions()
             ->whereBetween('occurred_on', [$monthStart, $monthEnd]);
@@ -133,14 +144,37 @@ class FinanceController extends Controller
         $walletUpdatesQuery = fn (FinanceType $type) => $monthTxBase()
             ->where('type', $type->value)
             ->whereNull('finance_category_id')
-            ->whereNotNull('finance_account_id')
+            ->tap($applyWalletScope)
             ->where(function ($q): void {
                 $q->where('description', 'like', 'Balance update (%')
                     ->orWhere('description', 'like', 'Starting balance (%');
             });
 
+        $uncategorizedQuery = fn (FinanceType $type) => $monthTxBase()
+            ->where('type', $type->value)
+            ->whereNull('finance_category_id')
+            ->tap($applyWalletScope)
+            ->where(function ($q): void {
+                $q->where('description', 'not like', 'Balance update (%')
+                    ->where('description', 'not like', 'Starting balance (%');
+            });
+
         $walletUpdateIncomeCents = (int) $walletUpdatesQuery(FinanceType::Income)->sum('amount_cents');
         $walletUpdateExpenseCents = (int) $walletUpdatesQuery(FinanceType::Expense)->sum('amount_cents');
+        $uncategorizedIncomeCents = (int) $uncategorizedQuery(FinanceType::Income)->sum('amount_cents');
+        $uncategorizedExpenseCents = (int) $uncategorizedQuery(FinanceType::Expense)->sum('amount_cents');
+        $transferInCents = $selectedAccount !== null
+            ? (int) $monthTxBase()
+                ->where('type', FinanceType::Transfer->value)
+                ->where('transfer_account_id', $selectedAccount->id)
+                ->sum('amount_cents')
+            : 0;
+        $transferOutCents = $selectedAccount !== null
+            ? (int) $monthTxBase()
+                ->where('type', FinanceType::Transfer->value)
+                ->where('finance_account_id', $selectedAccount->id)
+                ->sum('amount_cents')
+            : 0;
 
         $budgetedCategories = $categories
             ->where('type', FinanceType::Expense)
@@ -192,6 +226,10 @@ class FinanceController extends Controller
                 'budget_remaining_cents' => $budgetedCents - $budgetSpentCents,
                 'wallet_update_income_cents' => $walletUpdateIncomeCents,
                 'wallet_update_expense_cents' => $walletUpdateExpenseCents,
+                'uncategorized_income_cents' => $uncategorizedIncomeCents,
+                'uncategorized_expense_cents' => $uncategorizedExpenseCents,
+                'transfer_in_cents' => $transferInCents,
+                'transfer_out_cents' => $transferOutCents,
             ],
             'filters' => $filters,
         ]);

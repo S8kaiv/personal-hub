@@ -1,3 +1,4 @@
+import { CollapsibleReveal } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { DeadlineCountdown, isAssignmentDueSoon } from '@/components/productivity/deadline-countdown';
 import { Button } from '@/components/ui/button';
@@ -872,7 +873,7 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                 )}
                             </div>
 
-                            {filtersOpen && (
+                            <CollapsibleReveal open={filtersOpen}>
                                 <div className="grid gap-2 pt-0.5 sm:grid-cols-2">
                                     <Select value={filters.priority || 'all'} onValueChange={(v) => applyFilters({ priority: v === 'all' ? '' : v })}>
                                         <SelectTrigger aria-label="Filter by priority" className="h-9 rounded-full text-xs">
@@ -904,7 +905,7 @@ export default function AssignmentsIndex({ assignments, subjects, filters }: Ass
                                         </SelectContent>
                                     </Select>
                                 </div>
-                            )}
+                            </CollapsibleReveal>
                         </CardHeader>
 
                         <CardContent>

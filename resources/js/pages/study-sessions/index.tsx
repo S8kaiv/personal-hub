@@ -1,3 +1,4 @@
+import { CollapsibleReveal, ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { type ActiveTimerState, createFocusTimerFromSession, FocusTimerCard, loadStoredTimer } from '@/components/productivity/focus-timer-card';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +23,7 @@ import {
     type SubjectSummary,
 } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import {
     AlertTriangle,
     CalendarClock,
@@ -178,6 +180,43 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
     const [editingSession, setEditingSession] = useState<StudySession | null>(null);
     const searchTimeoutRef = useRef<number | null>(null);
     const pendingAutoStartTitleRef = useRef<string | null>(null);
+    const launcherRef = useRef<HTMLElement | null>(null);
+    const hadActiveTimerRef = useRef(Boolean(activeTimer));
+
+    useIsomorphicLayoutEffect(() => {
+        if (activeTimer) {
+            hadActiveTimerRef.current = true;
+            return;
+        }
+        if (!hadActiveTimerRef.current || !launcherRef.current) return;
+        hadActiveTimerRef.current = false;
+
+        const el = launcherRef.current;
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' });
+                } else {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0, y: 14, scale: 0.985 },
+                        { opacity: 1, y: 0, scale: 1, duration: 0.58, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    );
+                }
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [activeTimer]);
 
     useEffect(() => {
         return () => {
@@ -587,7 +626,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                 {activeTimer ? (
                     <FocusTimerCard timer={activeTimer} onUpdate={setActiveTimer} />
                 ) : (
-                    <section aria-label="Focus launcher" className="hero-material overflow-hidden rounded-[24px]">
+                    <section ref={launcherRef} aria-label="Focus launcher" className="hero-material overflow-hidden rounded-[24px]">
                         <div className="p-5 sm:px-6 sm:py-5">
                             {nextPlanned ? (
                                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -938,7 +977,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                                         </button>
                                     </div>
 
-                                    {filtersOpen && (
+                                    <CollapsibleReveal open={filtersOpen}>
                                         <div className="flex items-center gap-2">
                                             <Select
                                                 value={filters.subject_id || 'all'}
@@ -963,7 +1002,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                                                 </Button>
                                             )}
                                         </div>
-                                    )}
+                                    </CollapsibleReveal>
                                 </>
                             )}
                         </CardHeader>

@@ -336,6 +336,81 @@ class FinanceTest extends TestCase
         ]);
     }
 
+    public function test_quick_log_tolerates_minor_typos_in_income_and_transfer_keywords_without_false_positives(): void
+    {
+        $user = User::factory()->create(['currency_code' => 'PHP']);
+        $this->actingAs($user)->post(route('finance.starter-setup'))->assertRedirect();
+
+        $cash = $user->financeAccounts()->where('name', 'Cash')->firstOrFail();
+        $gcash = $user->financeAccounts()->where('name', 'GCash')->firstOrFail();
+        $bpi = $user->financeAccounts()->where('name', 'BPI')->firstOrFail();
+        $allowanceCat = $user->financeCategories()->where('name', 'Allowance / Salary')->firstOrFail();
+
+        $this->actingAs($user)->patch(route('finance.accounts.sync-balance', $cash), ['balance' => '1000'])->assertRedirect();
+        $this->actingAs($user)->patch(route('finance.accounts.sync-balance', $gcash), ['balance' => '1000'])->assertRedirect();
+
+        // Single-letter omission typo ("Allowane 500 cash") must add +500 income to Cash and link Allowance category
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'Allowane 500 cash'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'type' => FinanceType::Income->value,
+            'amount_cents' => 50_000,
+            'finance_account_id' => $cash->id,
+            'finance_category_id' => $allowanceCat->id,
+            'description' => 'Allowane',
+        ]);
+        $this->assertSame(150_000, $cash->fresh()->computeLiveBalanceCents());
+
+        // Adjacent transposition typo ("Recieved 250 gcash") logs as income
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'Recieved 250 gcash'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame(125_000, $gcash->fresh()->computeLiveBalanceCents());
+
+        // Typo on transfer verb ("Trasfer 300 gcash to bpi") logs as transfer, not expense
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'Trasfer 300 gcash to bpi'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame(95_000, $gcash->fresh()->computeLiveBalanceCents());
+        $this->assertSame(30_000, $bpi->fresh()->computeLiveBalanceCents());
+
+        // Custom income category word ("Tutoring 800 cash") logs as income
+        $tutoringCat = FinanceCategory::factory()->for($user)->create([
+            'name' => 'Tutoring',
+            'type' => FinanceType::Income,
+        ]);
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'Tutoring 800 cash'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'type' => FinanceType::Income->value,
+            'amount_cents' => 80_000,
+            'finance_account_id' => $cash->id,
+            'finance_category_id' => $tutoringCat->id,
+        ]);
+
+        // Guard against false positives: "Salad 250 cash" must remain an expense (not fuzzy-matched to "salary")
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'Salad 250 cash'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'type' => FinanceType::Expense->value,
+            'amount_cents' => 25_000,
+            'finance_account_id' => $cash->id,
+            'description' => 'Salad',
+        ]);
+    }
+
     public function test_summary_inflow_and_outflow_stay_synced_with_balance_updates_and_active_wallets(): void
     {
         $user = User::factory()->create(['currency_code' => 'PHP']);
@@ -390,7 +465,7 @@ class FinanceTest extends TestCase
                 ->where('summary.wallet_update_expense_cents', 100_000)
             );
 
-        // Selected wallet view (GCash): shows transfer-in as inflow (+150k)
+        // Selected wallet view (GCash): shows transfer-in as inflow (+150k) and excludes Maya's wallet updates
         $this->actingAs($user)
             ->get(route('finance.index', ['account_id' => (string) $gcash->id]))
             ->assertOk()
@@ -398,6 +473,10 @@ class FinanceTest extends TestCase
                 ->where('summary.income_cents', 150_000)
                 ->where('summary.expense_cents', 0)
                 ->where('summary.net_cents', 150_000)
+                ->where('summary.wallet_update_income_cents', 0)
+                ->where('summary.wallet_update_expense_cents', 0)
+                ->where('summary.transfer_in_cents', 150_000)
+                ->where('summary.transfer_out_cents', 0)
             );
 
         // Selected wallet view (Maya): +500k balance update in, -100k balance update out & -150k transfer out
@@ -408,6 +487,36 @@ class FinanceTest extends TestCase
                 ->where('summary.income_cents', 500_000)
                 ->where('summary.expense_cents', 250_000)
                 ->where('summary.net_cents', 250_000)
+                ->where('summary.wallet_update_income_cents', 500_000)
+                ->where('summary.wallet_update_expense_cents', 100_000)
+                ->where('summary.transfer_in_cents', 0)
+                ->where('summary.transfer_out_cents', 150_000)
+            );
+
+        // Uncategorized income on GCash appears in uncategorized_income_cents and stays scoped per wallet
+        FinanceTransaction::factory()->for($user)->create([
+            'finance_account_id' => $gcash->id,
+            'finance_category_id' => null,
+            'type' => FinanceType::Income,
+            'amount_cents' => 50_000,
+            'description' => 'Allowance',
+            'occurred_on' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('finance.index', ['account_id' => (string) $gcash->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.income_cents', 200_000)
+                ->where('summary.uncategorized_income_cents', 50_000)
+                ->where('summary.wallet_update_income_cents', 0)
+            );
+
+        $this->actingAs($user)
+            ->get(route('finance.index', ['account_id' => (string) $maya->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.uncategorized_income_cents', 0)
             );
     }
 

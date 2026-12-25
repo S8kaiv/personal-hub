@@ -1,10 +1,13 @@
 import AppLogo from '@/components/app-logo';
 import AppLogoIcon from '@/components/app-logo-icon';
 import BrandScope from '@/components/brand-scope';
+import { ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import { Button } from '@/components/ui/button';
 import { type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import { Check } from 'lucide-react';
+import { useRef } from 'react';
 
 const HIGHLIGHTS = [
     { title: 'Assignments & tasks', detail: 'Everything due today in one calm list.' },
@@ -14,6 +17,59 @@ const HIGHLIGHTS = [
 
 export default function Welcome() {
     const { auth } = usePage<SharedData>().props;
+    const mainRef = useRef<HTMLElement | null>(null);
+
+    useIsomorphicLayoutEffect(() => {
+        const main = mainRef.current;
+        if (!main) return;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+
+                if (reduce) {
+                    gsap.fromTo(main, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' });
+                    return;
+                }
+
+                const tl = gsap.timeline({ defaults: { ease: GSAP_EASE.out } });
+                tl.fromTo(
+                    main.querySelectorAll('[data-hero-copy]'),
+                    { opacity: 0, y: 20 },
+                    { opacity: 1, y: 0, duration: 0.78, stagger: 0.1, clearProps: 'transform,opacity' },
+                    0,
+                )
+                    .fromTo(
+                        main.querySelectorAll('[data-hero-preview]'),
+                        { opacity: 0, y: 22, scale: 0.97 },
+                        { opacity: 1, y: 0, scale: 1, duration: 0.84, clearProps: 'transform,opacity' },
+                        0.18,
+                    )
+                    .fromTo(
+                        main.querySelectorAll('[data-hero-highlight]'),
+                        { opacity: 0, y: 16 },
+                        { opacity: 1, y: 0, duration: 0.66, stagger: 0.09, clearProps: 'transform,opacity' },
+                        0.34,
+                    )
+                    .fromTo(
+                        main.querySelectorAll('[data-hero-preview-row]'),
+                        { opacity: 0, y: 12 },
+                        { opacity: 1, y: 0, duration: 0.62, stagger: 0.09, clearProps: 'transform,opacity' },
+                        0.42,
+                    );
+            },
+            main,
+        );
+
+        return () => mm.revert();
+    }, []);
 
     return (
         <BrandScope className="bg-background text-foreground flex min-h-svh flex-col">
@@ -41,17 +97,19 @@ export default function Welcome() {
                 </nav>
             </header>
 
-            <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-6 py-10 md:px-10 lg:grid-cols-[1.1fr_0.9fr] lg:py-16">
+            <main ref={mainRef} className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-6 py-10 md:px-10 lg:grid-cols-[1.1fr_0.9fr] lg:py-16">
                 <section className="max-w-xl">
-                    <p className="eyebrow-mono mb-4 text-[#B33F53] dark:text-[#E58B96]">Your personal hub</p>
-                    <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.04em] sm:text-5xl lg:text-6xl">
+                    <p data-hero-copy className="eyebrow-mono mb-4 text-[#B33F53] dark:text-[#E58B96]">
+                        Your personal hub
+                    </p>
+                    <h1 data-hero-copy className="text-4xl leading-[1.05] font-extrabold tracking-[-0.04em] sm:text-5xl lg:text-6xl">
                         A warm little hub for getting things done.
                     </h1>
-                    <p className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
+                    <p data-hero-copy className="text-muted-foreground mt-5 text-base leading-relaxed sm:text-lg">
                         Pcake keeps your assignments, study sessions, notes and everyday wins in one cosy place. It cheers you on, and it never makes
                         you feel bad for taking a break.
                     </p>
-                    <div className="mt-8 flex flex-wrap gap-3">
+                    <div data-hero-copy className="mt-8 flex flex-wrap gap-3">
                         {auth.user ? (
                             <Button asChild size="lg">
                                 <Link href={route('dashboard')}>Open dashboard</Link>
@@ -70,7 +128,7 @@ export default function Welcome() {
 
                     <ul className="mt-10 grid gap-4 sm:grid-cols-3">
                         {HIGHLIGHTS.map((item) => (
-                            <li key={item.title} className="bg-card border-border rounded-3xl border p-4">
+                            <li key={item.title} data-hero-highlight className="bg-card border-border rounded-3xl border p-4">
                                 <p className="text-sm font-bold tracking-[-0.01em]">{item.title}</p>
                                 <p className="text-muted-foreground mt-1 text-xs leading-relaxed">{item.detail}</p>
                             </li>
@@ -79,6 +137,7 @@ export default function Welcome() {
                 </section>
 
                 <section
+                    data-hero-preview
                     aria-label="A peek at Pcake"
                     className="relative overflow-hidden rounded-[2rem] bg-[#1E120B] p-8 text-[#FFEBD2] shadow-[0_24px_60px_-28px_rgba(58,35,22,0.5)] dark:bg-[#2A1A14]"
                 >
@@ -97,7 +156,7 @@ export default function Welcome() {
                             { label: 'Study session · 25 min', meta: 'In progress · Algorithms', done: false },
                             { label: 'Plan tomorrow', meta: '2 tasks', done: false },
                         ].map((row) => (
-                            <div key={row.label} className="flex items-center gap-3 rounded-2xl bg-white/[0.06] px-4 py-3">
+                            <div key={row.label} data-hero-preview-row className="flex items-center gap-3 rounded-2xl bg-white/[0.06] px-4 py-3">
                                 <span
                                     className={
                                         row.done
@@ -123,7 +182,7 @@ export default function Welcome() {
                         ))}
                     </div>
 
-                    <div className="mt-8 flex items-center justify-between rounded-2xl bg-[#3B151D] px-4 py-3">
+                    <div data-hero-preview-row className="mt-8 flex items-center justify-between rounded-2xl bg-[#3B151D] px-4 py-3">
                         <span className="text-sm font-semibold">Level 4</span>
                         <span className="eyebrow-mono text-[#FFDF8C]">120 XP to Level 5</span>
                     </div>

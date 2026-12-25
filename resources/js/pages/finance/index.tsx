@@ -1,3 +1,4 @@
+import { CollapsibleReveal } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -55,6 +56,88 @@ const KIND_META: Record<FinanceAccountKind, { label: string; Icon: typeof Landma
     ewallet: { label: 'E-Wallet', Icon: Smartphone },
     cash: { label: 'Cash', Icon: Banknote },
 };
+
+const QUICK_INCOME_KEYWORDS = [
+    'received',
+    'credited',
+    'deposit',
+    'deposited',
+    'salary',
+    'sweldo',
+    'allowance',
+    'baon',
+    'payday',
+    'payroll',
+    'freelance',
+    'bonus',
+    'stipend',
+    'scholarship',
+    'refund',
+    'cashback',
+    'income',
+];
+
+const QUICK_TRANSFER_KEYWORDS = ['transfer', 'transferred', 'withdraw', 'withdrew'];
+
+function isCloseTypo(word: string, target: string): boolean {
+    if (target.length < 6 || word.length < 5 || Math.abs(word.length - target.length) > 1 || word[0] !== target[0]) {
+        return false;
+    }
+
+    if (word.length === target.length) {
+        const diffs: number[] = [];
+        for (let i = 0; i < word.length; i++) {
+            if (word[i] !== target[i]) {
+                diffs.push(i);
+                if (diffs.length > 2) return false;
+            }
+        }
+        if (diffs.length <= 1) return true;
+        return diffs[1] === diffs[0] + 1 && word[diffs[0]] === target[diffs[1]] && word[diffs[1]] === target[diffs[0]];
+    }
+
+    const [shorter, longer] = word.length < target.length ? [word, target] : [target, word];
+    let i = 0;
+    let j = 0;
+    let skipped = false;
+    while (i < shorter.length && j < longer.length) {
+        if (shorter[i] === longer[j]) {
+            i++;
+            j++;
+        } else if (skipped) {
+            return false;
+        } else {
+            skipped = true;
+            j++;
+        }
+    }
+    return true;
+}
+
+function previewQuickLogType(entry: string, incomeCategoryWords: string[]): FinanceType | null {
+    const trimmed = entry.trim();
+    if (trimmed === '' || !/\d/.test(trimmed)) return null;
+
+    const lower = trimmed.toLowerCase();
+    const words = lower.match(/\b[a-z]{3,}\b/g) ?? [];
+
+    if (
+        /\b(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i.test(trimmed) ||
+        words.some((w) => QUICK_TRANSFER_KEYWORDS.some((kw) => w === kw || isCloseTypo(w, kw)))
+    ) {
+        return 'transfer';
+    }
+
+    if (
+        trimmed.startsWith('+') ||
+        words.some((w) => QUICK_INCOME_KEYWORDS.some((kw) => w === kw || isCloseTypo(w, kw))) ||
+        words.some((w) => incomeCategoryWords.some((cw) => w === cw || isCloseTypo(w, cw)))
+    ) {
+        return 'income';
+    }
+
+    return 'expense';
+}
 
 function todayLocalYmd(): string {
     const now = new Date();
@@ -131,6 +214,9 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
     const [logModalOpen, setLogModalOpen] = useState(false);
     const [accountModalOpen, setAccountModalOpen] = useState(false);
     const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+    const [breakdownTab, setBreakdownTab] = useState<'expense' | 'income'>('expense');
+    const [allCategoriesOpen, setAllCategoriesOpen] = useState(false);
+    const [categorySearch, setCategorySearch] = useState('');
 
     const [syncingAccount, setSyncingAccount] = useState<FinanceAccount | null>(null);
     const [editingAccount, setEditingAccount] = useState<FinanceAccount | null>(null);
@@ -1039,6 +1125,83 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                 <ArrowUp className="size-4 stroke-[2.25]" />
                             </Button>
                         </form>
+                        {(() => {
+                            const incomeCatWords = categories
+                                .filter((c) => c.type === 'income')
+                                .flatMap((c) => c.name.toLowerCase().split(/[^a-z0-9]+/))
+                                .filter((w) => w.length >= 3);
+                            const detectedType = previewQuickLogType(quickForm.data.entry, incomeCatWords);
+                            if (!detectedType) return null;
+
+                            const hasPlusPrefix = quickForm.data.entry.trimStart().startsWith('+');
+                            const canToggleIncome = detectedType === 'expense' || (detectedType === 'income' && hasPlusPrefix);
+
+                            const toggleQuickIncome = () => {
+                                const trimmed = quickForm.data.entry.trimStart();
+                                if (trimmed.startsWith('+')) {
+                                    quickForm.setData('entry', trimmed.replace(/^\+\s*/, ''));
+                                } else {
+                                    quickForm.setData('entry', `+${trimmed}`);
+                                }
+                            };
+
+                            return (
+                                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                                    <span className="text-muted-foreground">Will log as</span>
+                                    {canToggleIncome ? (
+                                        <button
+                                            type="button"
+                                            onClick={toggleQuickIncome}
+                                            className="pressable inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                                            style={
+                                                detectedType === 'income'
+                                                    ? { backgroundColor: 'var(--c-ok-ctr)', color: 'var(--on-c-ok-ctr)' }
+                                                    : {
+                                                          backgroundColor: 'var(--md-error-container)',
+                                                          color: 'var(--md-on-error-container)',
+                                                      }
+                                            }
+                                        >
+                                            {detectedType === 'income' ? (
+                                                <>
+                                                    <ArrowUpRight className="size-3" />
+                                                    Money in (+) · tap to switch
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <ArrowDownRight className="size-3" />
+                                                    Spending (–) · tap for +Money in
+                                                </>
+                                            )}
+                                        </button>
+                                    ) : (
+                                        <span
+                                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                                            style={
+                                                detectedType === 'income'
+                                                    ? { backgroundColor: 'var(--c-ok-ctr)', color: 'var(--on-c-ok-ctr)' }
+                                                    : {
+                                                          backgroundColor: 'var(--md-primary-container)',
+                                                          color: 'var(--md-on-primary-container)',
+                                                      }
+                                            }
+                                        >
+                                            {detectedType === 'income' ? (
+                                                <>
+                                                    <ArrowUpRight className="size-3" />
+                                                    Money in (+)
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <ArrowLeftRight className="size-3" />
+                                                    Transfer (⇄)
+                                                </>
+                                            )}
+                                        </span>
+                                    )}
+                                </div>
+                            );
+                        })()}
                         <InputError message={quickForm.errors.entry} />
 
                         <div className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:px-0">
@@ -1058,77 +1221,144 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                 </Card>
 
                 <div className="grid items-start gap-5 lg:grid-cols-12">
-                    <Card className="min-w-0 lg:col-span-4">
-                        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-4">
-                            <div className="min-w-0">
-                                <p className="eyebrow-mono text-muted-foreground">Budgets &amp; Categories</p>
-                                <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Monthly breakdown</CardTitle>
-                            </div>
-                            <Button type="button" size="sm" variant="secondary" className="h-8 shrink-0 px-3 text-xs" onClick={() => setCategoryModalOpen(true)}>
-                                <Plus className="mr-1 size-3.5" />
-                                Add
-                            </Button>
-                        </CardHeader>
-                        <CardContent>
-                            {(() => {
-                                const expenseCategories = categories.filter((c) => c.type === 'expense');
-                                const incomeCategories = categories.filter((c) => c.type === 'income');
-                                const walletUpdateOut = summary.wallet_update_expense_cents ?? 0;
-                                const walletUpdateIn = summary.wallet_update_income_cents ?? 0;
-                                const hasAny =
-                                    expenseCategories.length > 0 ||
-                                    incomeCategories.length > 0 ||
-                                    walletUpdateOut > 0 ||
-                                    walletUpdateIn > 0;
+                    {(() => {
+                        const PREVIEW_LIMIT = 4;
+                        const expenseCategories = [...categories.filter((c) => c.type === 'expense')].sort((a, b) => {
+                            const aHasBudget = a.monthly_budget_cents !== null ? 1 : 0;
+                            const bHasBudget = b.monthly_budget_cents !== null ? 1 : 0;
+                            if (aHasBudget !== bHasBudget) return bHasBudget - aHasBudget;
+                            const diff = (b.month_total_cents ?? 0) - (a.month_total_cents ?? 0);
+                            return diff !== 0 ? diff : a.name.localeCompare(b.name);
+                        });
+                        const incomeCategories = [...categories.filter((c) => c.type === 'income')].sort((a, b) => {
+                            const diff = (b.month_total_cents ?? 0) - (a.month_total_cents ?? 0);
+                            return diff !== 0 ? diff : a.name.localeCompare(b.name);
+                        });
 
-                                if (!hasAny) {
-                                    return (
-                                        <p className="text-muted-foreground py-6 text-center text-xs">
-                                            No categories yet. Tap &ldquo;Add&rdquo; or use Quick Setup above.
-                                        </p>
-                                    );
-                                }
+                        const walletUpdateOut = summary.wallet_update_expense_cents ?? 0;
+                        const walletUpdateIn = summary.wallet_update_income_cents ?? 0;
+                        const uncategorizedOut = summary.uncategorized_expense_cents ?? 0;
+                        const uncategorizedIn = summary.uncategorized_income_cents ?? 0;
+                        const transferOut = summary.transfer_out_cents ?? 0;
+                        const transferIn = summary.transfer_in_cents ?? 0;
 
-                                return (
-                                    <div className="space-y-5">
-                                        {(expenseCategories.length > 0 || walletUpdateOut > 0) && (
-                                            <div className="space-y-2.5">
-                                                <p className="eyebrow-mono text-muted-foreground/80">Spending</p>
-                                                <ul className="space-y-2.5">
-                                                    {expenseCategories.map((cat) => {
-                                                        const spent = cat.month_total_cents ?? 0;
-                                                        const budget = cat.monthly_budget_cents;
-                                                        const pct = budget && budget > 0 ? Math.round((spent / budget) * 100) : null;
-                                                        const remaining = budget ? budget - spent : null;
-                                                        const barColor =
-                                                            pct !== null && pct > 100
-                                                                ? 'var(--md-error)'
-                                                                : pct !== null && pct >= warningPct
-                                                                  ? 'var(--c-warn)'
-                                                                  : 'var(--md-primary)';
+                        const visibleExpense = expenseCategories.slice(0, PREVIEW_LIMIT);
+                        const budgetedExpense = visibleExpense.filter((c) => c.monthly_budget_cents !== null);
+                        const unbudgetedExpense = visibleExpense.filter((c) => c.monthly_budget_cents === null);
+                        const visibleIncome = incomeCategories.slice(0, PREVIEW_LIMIT);
 
-                                                        return (
-                                                            <li
-                                                                key={cat.id}
-                                                                className="surface-tile group relative rounded-2xl p-3.5 transition-[background-color,transform] duration-150 ease-[var(--ease-out)]"
-                                                            >
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => openEditCategory(cat)}
-                                                                    className="block w-full text-left active:scale-[0.99] focus-visible:outline-hidden"
-                                                                    aria-label={`Edit ${cat.name}`}
+                        const hasSpendingExtras = uncategorizedOut > 0 || transferOut > 0 || walletUpdateOut > 0;
+                        const hasSpending = expenseCategories.length > 0 || hasSpendingExtras;
+                        const hasIncomeExtras = uncategorizedIn > 0 || transferIn > 0 || walletUpdateIn > 0;
+                        const hasIncome = incomeCategories.length > 0 || hasIncomeExtras;
+
+                        return (
+                            <Card className="min-w-0 lg:col-span-4">
+                                <CardHeader className="space-y-3 pb-4">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="eyebrow-mono text-muted-foreground">Budgets &amp; Categories</p>
+                                            <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">
+                                                {selectedAccount ? `${selectedAccount.name} breakdown` : 'Monthly breakdown'}
+                                            </CardTitle>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="secondary"
+                                            className="h-8 shrink-0 px-3 text-xs"
+                                            onClick={() => setCategoryModalOpen(true)}
+                                        >
+                                            <Plus className="mr-1 size-3.5" />
+                                            Add
+                                        </Button>
+                                    </div>
+
+                                    <div
+                                        className="surface-track grid grid-cols-2 gap-0.5 rounded-full p-0.5"
+                                        role="tablist"
+                                        aria-label="Breakdown type"
+                                    >
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={breakdownTab === 'expense'}
+                                            onClick={() => setBreakdownTab('expense')}
+                                            className={cn(
+                                                'pressable inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold',
+                                                breakdownTab === 'expense'
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span>Spending</span>
+                                            {expenseCategories.length > 0 && (
+                                                <span className="tabular-num opacity-70">{expenseCategories.length}</span>
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={breakdownTab === 'income'}
+                                            onClick={() => setBreakdownTab('income')}
+                                            className={cn(
+                                                'pressable inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold',
+                                                breakdownTab === 'income'
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span>Money in</span>
+                                            {incomeCategories.length > 0 && (
+                                                <span className="tabular-num opacity-70">{incomeCategories.length}</span>
+                                            )}
+                                        </button>
+                                    </div>
+                                </CardHeader>
+
+                                <CardContent>
+                                    {breakdownTab === 'expense' ? (
+                                        !hasSpending ? (
+                                            <p className="text-muted-foreground py-6 text-center text-xs">
+                                                No spending categories yet. Tap &ldquo;Add&rdquo; to track a budget.
+                                            </p>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                {budgetedExpense.length > 0 && (
+                                                    <ul className="space-y-2.5">
+                                                        {budgetedExpense.map((cat) => {
+                                                            const spent = cat.month_total_cents ?? 0;
+                                                            const budget = cat.monthly_budget_cents ?? 0;
+                                                            const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
+                                                            const remaining = budget - spent;
+                                                            const barColor =
+                                                                pct > 100
+                                                                    ? 'var(--md-error)'
+                                                                    : pct >= warningPct
+                                                                      ? 'var(--c-warn)'
+                                                                      : 'var(--md-primary)';
+
+                                                            return (
+                                                                <li
+                                                                    key={cat.id}
+                                                                    className="surface-tile group relative rounded-2xl p-3.5 transition-[background-color,transform] duration-150 ease-[var(--ease-out)]"
                                                                 >
-                                                                    <div className="flex items-center justify-between gap-2">
-                                                                        <div className="flex min-w-0 items-center gap-2">
-                                                                            <span
-                                                                                className="size-2.5 shrink-0 rounded-full"
-                                                                                style={{ backgroundColor: cat.color }}
-                                                                            />
-                                                                            <span className="truncate text-[14px] font-semibold tracking-[-0.01em]">
-                                                                                {cat.name}
-                                                                            </span>
-                                                                        </div>
-                                                                        {pct !== null && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => openEditCategory(cat)}
+                                                                        className="block w-full text-left active:scale-[0.99] focus-visible:outline-hidden"
+                                                                        aria-label={`Edit ${cat.name}`}
+                                                                    >
+                                                                        <div className="flex items-center justify-between gap-2">
+                                                                            <div className="flex min-w-0 items-center gap-2">
+                                                                                <span
+                                                                                    className="size-2.5 shrink-0 rounded-full"
+                                                                                    style={{ backgroundColor: cat.color }}
+                                                                                />
+                                                                                <span className="truncate text-[14px] font-semibold tracking-[-0.01em]">
+                                                                                    {cat.name}
+                                                                                </span>
+                                                                            </div>
                                                                             <span
                                                                                 className="tabular-num shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold sm:group-hover:hidden"
                                                                                 style={{
@@ -1138,23 +1368,17 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                                                             >
                                                                                 {pct}%
                                                                             </span>
-                                                                        )}
-                                                                    </div>
+                                                                        </div>
 
-                                                                    <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                                                                        <span className="tabular-num text-[20px] leading-none font-bold tracking-[-0.03em]">
-                                                                            {formatMoney(spent)}
-                                                                        </span>
-                                                                        {budget ? (
+                                                                        <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                                                            <span className="tabular-num text-[20px] leading-none font-bold tracking-[-0.03em]">
+                                                                                {formatMoney(spent)}
+                                                                            </span>
                                                                             <span className="text-muted-foreground tabular-num text-xs font-medium">
                                                                                 / {formatMoney(budget)}
                                                                             </span>
-                                                                        ) : (
-                                                                            <span className="text-muted-foreground text-xs">spent</span>
-                                                                        )}
-                                                                    </div>
+                                                                        </div>
 
-                                                                    {pct !== null && remaining !== null && (
                                                                         <div className="mt-2.5 space-y-1.5">
                                                                             <div className="surface-track h-1.5 w-full overflow-hidden rounded-full">
                                                                                 <div
@@ -1178,145 +1402,314 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                                                                     : `${formatMoney(Math.abs(remaining))} over cap`}
                                                                             </p>
                                                                         </div>
-                                                                    )}
-                                                                </button>
+                                                                    </button>
 
-                                                                {/* Desktop-only quick hover actions; mobile taps the tile to open Edit/Delete bottom sheet */}
-                                                                <div className="absolute top-2.5 right-2.5 hidden items-center gap-0.5 sm:group-hover:flex">
-                                                                    <Button
-                                                                        type="button"
-                                                                        size="sm"
-                                                                        variant="ghost"
-                                                                        className="size-7 rounded-full p-0"
-                                                                        onClick={() => openEditCategory(cat)}
-                                                                        aria-label={`Edit category ${cat.name}`}
-                                                                    >
-                                                                        <Pencil className="size-3.5" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        type="button"
-                                                                        size="sm"
-                                                                        variant="ghost"
-                                                                        className="size-7 rounded-full p-0"
-                                                                        onClick={() => handleDeleteCategory(cat)}
-                                                                        aria-label={`Delete category ${cat.name}`}
-                                                                    >
-                                                                        <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
-                                                                    </Button>
-                                                                </div>
-                                                            </li>
-                                                        );
-                                                    })}
-
-                                                    {walletUpdateOut > 0 && (
-                                                        <li>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => applyFilters({ type: 'expense', category_id: '' })}
-                                                                className="pressable surface-tile flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left"
-                                                            >
-                                                                <div className="flex min-w-0 items-center gap-2.5">
-                                                                    <RefreshCw className="text-muted-foreground size-3.5 shrink-0" />
-                                                                    <div className="min-w-0">
-                                                                        <p className="truncate text-[14px] font-medium leading-tight">
-                                                                            Wallet updates
-                                                                        </p>
-                                                                        <p className="text-muted-foreground text-[11px]">Balance reductions</p>
+                                                                    <div className="absolute top-2.5 right-2.5 hidden items-center gap-0.5 sm:group-hover:flex">
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            className="size-7 rounded-full p-0"
+                                                                            onClick={() => openEditCategory(cat)}
+                                                                            aria-label={`Edit category ${cat.name}`}
+                                                                        >
+                                                                            <Pencil className="size-3.5" />
+                                                                        </Button>
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            className="size-7 rounded-full p-0"
+                                                                            onClick={() => handleDeleteCategory(cat)}
+                                                                            aria-label={`Delete category ${cat.name}`}
+                                                                        >
+                                                                            <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
+                                                                        </Button>
                                                                     </div>
-                                                                </div>
-                                                                <span className="tabular-num shrink-0 text-[15px] font-bold">
-                                                                    −{formatMoney(walletUpdateOut)}
-                                                                </span>
-                                                            </button>
-                                                        </li>
-                                                    )}
-                                                </ul>
-                                            </div>
-                                        )}
+                                                                </li>
+                                                            );
+                                                        })}
+                                                    </ul>
+                                                )}
 
-                                        {(incomeCategories.length > 0 || walletUpdateIn > 0) && (
-                                            <div className="space-y-2">
-                                                <p className="eyebrow-mono text-muted-foreground/80">Money in</p>
-                                                <ul className="surface-tile divide-y divide-border/45 rounded-2xl px-3.5">
-                                                    {incomeCategories.map((cat) => {
-                                                        const received = cat.month_total_cents ?? 0;
+                                                {(unbudgetedExpense.length > 0 || hasSpendingExtras) && (
+                                                    <ul className="surface-tile divide-y divide-border/45 rounded-2xl px-3.5">
+                                                        {unbudgetedExpense.map((cat) => {
+                                                            const spent = cat.month_total_cents ?? 0;
 
-                                                        return (
-                                                            <li key={cat.id} className="group flex items-center gap-1 py-1">
+                                                            return (
+                                                                <li key={cat.id} className="group flex items-center gap-1 py-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => openEditCategory(cat)}
+                                                                        className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                                        aria-label={`Edit ${cat.name}`}
+                                                                    >
+                                                                        <div className="flex min-w-0 items-center gap-2.5">
+                                                                            <span
+                                                                                className="size-2.5 shrink-0 rounded-full"
+                                                                                style={{ backgroundColor: cat.color }}
+                                                                            />
+                                                                            <span className="truncate text-[14px] font-medium">{cat.name}</span>
+                                                                        </div>
+                                                                        <span className="tabular-num shrink-0 text-[15px] font-bold">
+                                                                            −{formatMoney(spent)}
+                                                                        </span>
+                                                                    </button>
+
+                                                                    <div className="hidden shrink-0 items-center gap-0.5 sm:group-hover:flex">
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            className="size-7 rounded-full p-0"
+                                                                            onClick={() => openEditCategory(cat)}
+                                                                            aria-label={`Edit category ${cat.name}`}
+                                                                        >
+                                                                            <Pencil className="size-3.5" />
+                                                                        </Button>
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            className="size-7 rounded-full p-0"
+                                                                            onClick={() => handleDeleteCategory(cat)}
+                                                                            aria-label={`Delete category ${cat.name}`}
+                                                                        >
+                                                                            <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
+                                                                        </Button>
+                                                                    </div>
+                                                                </li>
+                                                            );
+                                                        })}
+
+                                                        {uncategorizedOut > 0 && (
+                                                            <li className="py-1">
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => openEditCategory(cat)}
-                                                                    className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
-                                                                    aria-label={`Edit ${cat.name}`}
+                                                                    onClick={() => applyFilters({ type: 'expense', category_id: '' })}
+                                                                    className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
                                                                 >
                                                                     <div className="flex min-w-0 items-center gap-2.5">
-                                                                        <span
-                                                                            className="size-2.5 shrink-0 rounded-full"
-                                                                            style={{ backgroundColor: cat.color }}
-                                                                        />
-                                                                        <span className="truncate text-[14px] font-medium">{cat.name}</span>
+                                                                        <span className="bg-muted-foreground/45 size-2.5 shrink-0 rounded-full" />
+                                                                        <div className="min-w-0">
+                                                                            <p className="truncate text-[14px] font-medium leading-tight">
+                                                                                Uncategorized
+                                                                            </p>
+                                                                            <p className="text-muted-foreground text-[11px]">Other spending</p>
+                                                                        </div>
                                                                     </div>
-                                                                    <span className="tabular-num shrink-0 text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
-                                                                        +{formatMoney(received)}
+                                                                    <span className="tabular-num shrink-0 text-[15px] font-bold">
+                                                                        −{formatMoney(uncategorizedOut)}
                                                                     </span>
                                                                 </button>
-
-                                                                <div className="hidden shrink-0 items-center gap-0.5 sm:group-hover:flex">
-                                                                    <Button
-                                                                        type="button"
-                                                                        size="sm"
-                                                                        variant="ghost"
-                                                                        className="size-7 rounded-full p-0"
-                                                                        onClick={() => openEditCategory(cat)}
-                                                                        aria-label={`Edit category ${cat.name}`}
-                                                                    >
-                                                                        <Pencil className="size-3.5" />
-                                                                    </Button>
-                                                                    <Button
-                                                                        type="button"
-                                                                        size="sm"
-                                                                        variant="ghost"
-                                                                        className="size-7 rounded-full p-0"
-                                                                        onClick={() => handleDeleteCategory(cat)}
-                                                                        aria-label={`Delete category ${cat.name}`}
-                                                                    >
-                                                                        <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
-                                                                    </Button>
-                                                                </div>
                                                             </li>
-                                                        );
-                                                    })}
+                                                        )}
 
-                                                    {walletUpdateIn > 0 && (
-                                                        <li className="py-1">
+                                                        {transferOut > 0 && (
+                                                            <li className="py-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => applyFilters({ type: 'transfer', category_id: '' })}
+                                                                    className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                                >
+                                                                    <div className="flex min-w-0 items-center gap-2.5">
+                                                                        <ArrowLeftRight className="text-muted-foreground size-3.5 shrink-0" />
+                                                                        <div className="min-w-0">
+                                                                            <p className="truncate text-[14px] font-medium leading-tight">
+                                                                                Transfers out
+                                                                            </p>
+                                                                            <p className="text-muted-foreground text-[11px]">Moved to other wallets</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className="tabular-num shrink-0 text-[15px] font-bold">
+                                                                        −{formatMoney(transferOut)}
+                                                                    </span>
+                                                                </button>
+                                                            </li>
+                                                        )}
+
+                                                        {walletUpdateOut > 0 && (
+                                                            <li className="py-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => applyFilters({ type: 'expense', category_id: '' })}
+                                                                    className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                                >
+                                                                    <div className="flex min-w-0 items-center gap-2.5">
+                                                                        <RefreshCw className="text-muted-foreground size-3.5 shrink-0" />
+                                                                        <div className="min-w-0">
+                                                                            <p className="truncate text-[14px] font-medium leading-tight">
+                                                                                Balance adjustments
+                                                                            </p>
+                                                                            <p className="text-muted-foreground text-[11px]">Balance reductions</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className="tabular-num shrink-0 text-[15px] font-bold">
+                                                                        −{formatMoney(walletUpdateOut)}
+                                                                    </span>
+                                                                </button>
+                                                            </li>
+                                                        )}
+                                                    </ul>
+                                                )}
+
+                                                {expenseCategories.length > PREVIEW_LIMIT && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setCategorySearch('');
+                                                            setAllCategoriesOpen(true);
+                                                        }}
+                                                        className="pressable surface-tile text-muted-foreground hover:text-foreground flex w-full items-center justify-between rounded-full px-4 py-2 text-xs font-semibold transition-colors duration-150"
+                                                    >
+                                                        <span>View all {expenseCategories.length} spending categories</span>
+                                                        <ChevronRight className="size-3.5" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )
+                                    ) : !hasIncome ? (
+                                        <p className="text-muted-foreground py-6 text-center text-xs">
+                                            No money-in categories yet. Tap &ldquo;Add&rdquo; to track sources like Allowance or Salary.
+                                        </p>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            <ul className="surface-tile divide-y divide-border/45 rounded-2xl px-3.5">
+                                                {visibleIncome.map((cat) => {
+                                                    const received = cat.month_total_cents ?? 0;
+
+                                                    return (
+                                                        <li key={cat.id} className="group flex items-center gap-1 py-1">
                                                             <button
                                                                 type="button"
-                                                                onClick={() => applyFilters({ type: 'income', category_id: '' })}
-                                                                className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                                onClick={() => openEditCategory(cat)}
+                                                                className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                                aria-label={`Edit ${cat.name}`}
                                                             >
                                                                 <div className="flex min-w-0 items-center gap-2.5">
-                                                                    <RefreshCw className="text-muted-foreground size-3.5 shrink-0" />
-                                                                    <div className="min-w-0">
-                                                                        <p className="truncate text-[14px] font-medium leading-tight">
-                                                                            Wallet updates
-                                                                        </p>
-                                                                        <p className="text-muted-foreground text-[11px]">Balance additions</p>
-                                                                    </div>
+                                                                    <span
+                                                                        className="size-2.5 shrink-0 rounded-full"
+                                                                        style={{ backgroundColor: cat.color }}
+                                                                    />
+                                                                    <span className="truncate text-[14px] font-medium">{cat.name}</span>
                                                                 </div>
                                                                 <span className="tabular-num shrink-0 text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
-                                                                    +{formatMoney(walletUpdateIn)}
+                                                                    +{formatMoney(received)}
                                                                 </span>
                                                             </button>
+
+                                                            <div className="hidden shrink-0 items-center gap-0.5 sm:group-hover:flex">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    className="size-7 rounded-full p-0"
+                                                                    onClick={() => openEditCategory(cat)}
+                                                                    aria-label={`Edit category ${cat.name}`}
+                                                                >
+                                                                    <Pencil className="size-3.5" />
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    className="size-7 rounded-full p-0"
+                                                                    onClick={() => handleDeleteCategory(cat)}
+                                                                    aria-label={`Delete category ${cat.name}`}
+                                                                >
+                                                                    <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
+                                                                </Button>
+                                                            </div>
                                                         </li>
-                                                    )}
-                                                </ul>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })()}
-                        </CardContent>
-                    </Card>
+                                                    );
+                                                })}
+
+                                                {uncategorizedIn > 0 && (
+                                                    <li className="py-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => applyFilters({ type: 'income', category_id: '' })}
+                                                            className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                        >
+                                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                                <span className="bg-muted-foreground/45 size-2.5 shrink-0 rounded-full" />
+                                                                <div className="min-w-0">
+                                                                    <p className="truncate text-[14px] font-medium leading-tight">Uncategorized</p>
+                                                                    <p className="text-muted-foreground text-[11px]">Other money in</p>
+                                                                </div>
+                                                            </div>
+                                                            <span className="tabular-num shrink-0 text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                                +{formatMoney(uncategorizedIn)}
+                                                            </span>
+                                                        </button>
+                                                    </li>
+                                                )}
+
+                                                {transferIn > 0 && (
+                                                    <li className="py-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => applyFilters({ type: 'transfer', category_id: '' })}
+                                                            className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                        >
+                                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                                <ArrowLeftRight className="text-muted-foreground size-3.5 shrink-0" />
+                                                                <div className="min-w-0">
+                                                                    <p className="truncate text-[14px] font-medium leading-tight">Transfers in</p>
+                                                                    <p className="text-muted-foreground text-[11px]">From other wallets</p>
+                                                                </div>
+                                                            </div>
+                                                            <span className="tabular-num shrink-0 text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                                +{formatMoney(transferIn)}
+                                                            </span>
+                                                        </button>
+                                                    </li>
+                                                )}
+
+                                                {walletUpdateIn > 0 && (
+                                                    <li className="py-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => applyFilters({ type: 'income', category_id: '' })}
+                                                            className="flex w-full items-center justify-between gap-3 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                        >
+                                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                                <RefreshCw className="text-muted-foreground size-3.5 shrink-0" />
+                                                                <div className="min-w-0">
+                                                                    <p className="truncate text-[14px] font-medium leading-tight">
+                                                                        Balance adjustments
+                                                                    </p>
+                                                                    <p className="text-muted-foreground text-[11px]">Balance additions</p>
+                                                                </div>
+                                                            </div>
+                                                            <span className="tabular-num shrink-0 text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                                +{formatMoney(walletUpdateIn)}
+                                                            </span>
+                                                        </button>
+                                                    </li>
+                                                )}
+                                            </ul>
+
+                                            {incomeCategories.length > PREVIEW_LIMIT && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCategorySearch('');
+                                                        setAllCategoriesOpen(true);
+                                                    }}
+                                                    className="pressable surface-tile text-muted-foreground hover:text-foreground flex w-full items-center justify-between rounded-full px-4 py-2 text-xs font-semibold transition-colors duration-150"
+                                                >
+                                                    <span>View all {incomeCategories.length} money-in categories</span>
+                                                    <ChevronRight className="size-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        );
+                    })()}
 
                     <Card className="min-w-0 lg:col-span-8">
                         <CardHeader className="space-y-3 pb-4">
@@ -1433,8 +1826,8 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                             </div>
 
                             {/* Collapsible mobile Wallet & Category drawer */}
-                            {filtersOpen && (
-                                <div className="grid grid-cols-2 gap-2 pt-0.5 sm:hidden">
+                            <CollapsibleReveal open={filtersOpen} className="sm:hidden">
+                                <div className="grid grid-cols-2 gap-2 pt-0.5">
                                     <Select value={filters.account_id || 'all'} onValueChange={(v) => applyFilters({ account_id: v === 'all' ? '' : v })}>
                                         <SelectTrigger className="h-9 rounded-xl text-xs" aria-label="Filter by wallet">
                                             <SelectValue placeholder="All Wallets" />
@@ -1466,7 +1859,7 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                         </SelectContent>
                                     </Select>
                                 </div>
-                            )}
+                            </CollapsibleReveal>
                         </CardHeader>
 
                         <CardContent>
@@ -2384,6 +2777,192 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                             </div>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Searchable All Categories Sheet / Dialog */}
+            <Dialog
+                open={allCategoriesOpen}
+                onOpenChange={(open) => {
+                    setAllCategoriesOpen(open);
+                    if (!open) setCategorySearch('');
+                }}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>All categories</DialogTitle>
+                        <DialogDescription>
+                            {selectedAccount
+                                ? `Showing totals for ${selectedAccount.name} in ${formatMonthShort(filters.month)}.`
+                                : `Showing active wallet totals for ${formatMonthShort(filters.month)}.`}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {(() => {
+                        const allForTab = [...categories.filter((c) => c.type === breakdownTab)].sort((a, b) => {
+                            if (breakdownTab === 'expense') {
+                                const aHasBudget = a.monthly_budget_cents !== null ? 1 : 0;
+                                const bHasBudget = b.monthly_budget_cents !== null ? 1 : 0;
+                                if (aHasBudget !== bHasBudget) return bHasBudget - aHasBudget;
+                            }
+                            const diff = (b.month_total_cents ?? 0) - (a.month_total_cents ?? 0);
+                            return diff !== 0 ? diff : a.name.localeCompare(b.name);
+                        });
+                        const query = categorySearch.trim().toLowerCase();
+                        const filtered = query ? allForTab.filter((c) => c.name.toLowerCase().includes(query)) : allForTab;
+                        const expenseCount = categories.filter((c) => c.type === 'expense').length;
+                        const incomeCount = categories.filter((c) => c.type === 'income').length;
+
+                        return (
+                            <div className="space-y-3">
+                                <div className="flex items-center gap-2">
+                                    <div className="surface-track grid flex-1 grid-cols-2 gap-0.5 rounded-full p-0.5" role="tablist">
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={breakdownTab === 'expense'}
+                                            onClick={() => {
+                                                setBreakdownTab('expense');
+                                                setCategorySearch('');
+                                            }}
+                                            className={cn(
+                                                'pressable inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold',
+                                                breakdownTab === 'expense'
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span>Spending</span>
+                                            <span className="tabular-num opacity-70">{expenseCount}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={breakdownTab === 'income'}
+                                            onClick={() => {
+                                                setBreakdownTab('income');
+                                                setCategorySearch('');
+                                            }}
+                                            className={cn(
+                                                'pressable inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold',
+                                                breakdownTab === 'income'
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            <span>Money in</span>
+                                            <span className="tabular-num opacity-70">{incomeCount}</span>
+                                        </button>
+                                    </div>
+
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        className="h-9 shrink-0 rounded-full px-3 text-xs"
+                                        onClick={() => {
+                                            setAllCategoriesOpen(false);
+                                            setCategoryModalOpen(true);
+                                        }}
+                                    >
+                                        <Plus className="mr-1 size-3.5" />
+                                        Add
+                                    </Button>
+                                </div>
+
+                                {allForTab.length > 8 && (
+                                    <SearchInput
+                                        value={categorySearch}
+                                        onValueChange={setCategorySearch}
+                                        placeholder={`Search ${breakdownTab === 'expense' ? 'spending' : 'money-in'} categories…`}
+                                        containerClassName="h-9"
+                                        aria-label="Search categories"
+                                    />
+                                )}
+
+                                <div className="max-h-[54dvh] overflow-y-auto overscroll-contain pr-0.5">
+                                    {filtered.length === 0 ? (
+                                        <p className="text-muted-foreground py-8 text-center text-xs">No matching categories.</p>
+                                    ) : (
+                                        <ul className="surface-tile divide-y divide-border/45 rounded-2xl px-3.5">
+                                            {filtered.map((cat) => {
+                                                const amount = cat.month_total_cents ?? 0;
+                                                const budget = cat.monthly_budget_cents;
+                                                const pct = budget && budget > 0 ? Math.round((amount / budget) * 100) : null;
+                                                const barColor =
+                                                    pct !== null && pct > 100
+                                                        ? 'var(--md-error)'
+                                                        : pct !== null && pct >= warningPct
+                                                          ? 'var(--c-warn)'
+                                                          : 'var(--md-primary)';
+
+                                                return (
+                                                    <li key={cat.id} className="py-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setAllCategoriesOpen(false);
+                                                                openEditCategory(cat);
+                                                            }}
+                                                            className="flex w-full flex-col gap-1.5 py-2 text-left transition-transform duration-150 ease-[var(--ease-out)] active:scale-[0.99]"
+                                                        >
+                                                            <div className="flex items-center justify-between gap-3">
+                                                                <div className="flex min-w-0 items-center gap-2.5">
+                                                                    <span
+                                                                        className="size-2.5 shrink-0 rounded-full"
+                                                                        style={{ backgroundColor: cat.color }}
+                                                                    />
+                                                                    <span className="truncate text-[14px] font-medium">{cat.name}</span>
+                                                                    {pct !== null && (
+                                                                        <span
+                                                                            className="tabular-num shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                                                                            style={{
+                                                                                backgroundColor: `color-mix(in srgb, ${barColor} 16%, transparent)`,
+                                                                                color: barColor,
+                                                                            }}
+                                                                        >
+                                                                            {pct}%
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <span
+                                                                    className={cn(
+                                                                        'tabular-num shrink-0 text-[14px] font-bold',
+                                                                        breakdownTab === 'income' && 'text-emerald-600 dark:text-emerald-400',
+                                                                    )}
+                                                                >
+                                                                    {breakdownTab === 'income' ? '+' : '−'}
+                                                                    {formatMoney(amount)}
+                                                                    {budget ? (
+                                                                        <span className="text-muted-foreground font-normal text-xs">
+                                                                            {' '}
+                                                                            / {formatMoney(budget)}
+                                                                        </span>
+                                                                    ) : null}
+                                                                </span>
+                                                            </div>
+
+                                                            {pct !== null && (
+                                                                <div className="surface-track h-1 w-full overflow-hidden rounded-full">
+                                                                    <div
+                                                                        className="h-full rounded-full"
+                                                                        style={{
+                                                                            width: `${Math.min(100, pct)}%`,
+                                                                            backgroundColor: barColor,
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                            )}
+                                                        </button>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </DialogContent>
             </Dialog>
         </AppLayout>

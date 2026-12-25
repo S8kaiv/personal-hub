@@ -202,6 +202,10 @@ export interface FinanceSummary {
     budget_remaining_cents: number;
     wallet_update_income_cents?: number;
     wallet_update_expense_cents?: number;
+    uncategorized_income_cents?: number;
+    uncategorized_expense_cents?: number;
+    transfer_in_cents?: number;
+    transfer_out_cents?: number;
 }
 
 export interface FinanceFilters {

@@ -1,3 +1,4 @@
+import { ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { SpringReveal } from '@/components/motion';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +23,7 @@ import {
     type SubjectSummary,
 } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -36,7 +38,7 @@ import {
     X,
     Zap,
 } from 'lucide-react';
-import { type FormEventHandler, useCallback, useEffect, useState } from 'react';
+import { type FormEventHandler, useCallback, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Today', href: '/dashboard' },
@@ -90,9 +92,117 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
     const [draftAnswer, setDraftAnswer] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+    const cardDirectionRef = useRef(0);
+    const cardStageRef = useRef<HTMLDivElement | null>(null);
+    const hintRef = useRef<HTMLDivElement | null>(null);
+    const completeCardRef = useRef<HTMLDivElement | null>(null);
 
     const safeIndex = pendingExercises.length > 0 ? Math.min(cardIndex, pendingExercises.length - 1) : 0;
     const currentCard = pendingExercises[safeIndex] ?? null;
+
+    // Directional card swap on pointer Prev/Skip (never fires on keyboard 1/2/3 ratings)
+    useIsomorphicLayoutEffect(() => {
+        const dir = cardDirectionRef.current;
+        const el = cardStageRef.current;
+        if (!dir || !el || !currentCard) return;
+        cardDirectionRef.current = 0;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' });
+                } else {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0, x: dir * 20, scale: 0.985 },
+                        { opacity: 1, x: 0, scale: 1, duration: 0.48, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    );
+                }
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [currentCard?.id]);
+
+    // Smooth hint reveal
+    useIsomorphicLayoutEffect(() => {
+        const el = hintRef.current;
+        if (!showHint || !el) return;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.16, ease: 'power2.out', clearProps: 'opacity' });
+                } else {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0, y: -6 },
+                        { opacity: 1, y: 0, duration: 0.42, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    );
+                }
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [showHint]);
+
+    // Rare deck-completion celebration ("You're all caught up!")
+    const isDeckCaughtUp = activeTab === 'deck' && !currentCard && reviewedExercises.length > 0;
+    useIsomorphicLayoutEffect(() => {
+        const el = completeCardRef.current;
+        if (!isDeckCaughtUp || !el) return;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' });
+                    return;
+                }
+
+                const tl = gsap.timeline();
+                tl.fromTo(
+                    el.querySelectorAll('[data-complete-icon]'),
+                    { opacity: 0, scale: 0.88 },
+                    { opacity: 1, scale: 1, duration: 0.7, ease: 'back.out(1.4)', clearProps: 'transform,opacity' },
+                    0,
+                ).fromTo(
+                    el.querySelectorAll('[data-complete-item]'),
+                    { opacity: 0, y: 14 },
+                    { opacity: 1, y: 0, duration: 0.6, stagger: 0.09, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    0.1,
+                );
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [isDeckCaughtUp]);
 
     const customForm = useForm({
         subject_id: filters.subject_id || '',
@@ -217,6 +327,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
 
     const stepCard = (delta: number) => {
         if (pendingExercises.length <= 1) return;
+        cardDirectionRef.current = delta;
         setCardIndex((prev) => (prev + delta + pendingExercises.length) % pendingExercises.length);
         resetCardView();
     };
@@ -334,6 +445,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                         {activeTab === 'deck' ? (
                             currentCard ? (
                                 <Card className="overflow-hidden">
+                                    <div ref={cardStageRef}>
                                     <CardHeader className="space-y-4 pb-4">
                                         {/* Deck progress + step controls */}
                                         <div className="space-y-2">
@@ -429,7 +541,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                         {currentCard.hint && !isRevealed && (
                                             <div>
                                                 {showHint ? (
-                                                    <div className="surface-tile text-muted-foreground rounded-2xl px-4 py-3 text-xs leading-relaxed">
+                                                    <div ref={hintRef} className="surface-tile text-muted-foreground rounded-2xl px-4 py-3 text-xs leading-relaxed">
                                                         <span className="text-foreground font-semibold">Hint: </span>
                                                         {currentCard.hint}
                                                     </div>
@@ -532,12 +644,13 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                             </SpringReveal>
                                         )}
                                     </CardContent>
+                                    </div>
                                 </Card>
                             ) : (
                                 <Card>
-                                    <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-                                        <CheckCircle2 className="size-10" style={{ color: 'var(--c-ok)' }} />
-                                        <div className="space-y-1">
+                                    <CardContent ref={completeCardRef} className="flex flex-col items-center gap-3 py-12 text-center">
+                                        <CheckCircle2 data-complete-icon className="size-10" style={{ color: 'var(--c-ok)' }} />
+                                        <div data-complete-item className="space-y-1">
                                             <h2 className="text-base font-semibold sm:text-lg">
                                                 {reviewedExercises.length > 0 ? "You're all caught up!" : 'No flashcards in your deck yet'}
                                             </h2>
@@ -547,7 +660,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                     : 'Write a study note with key points and tap Smart practice, or create your own flashcard.'}
                                             </p>
                                         </div>
-                                        <div className="flex flex-wrap justify-center gap-2 pt-2">
+                                        <div data-complete-item className="flex flex-wrap justify-center gap-2 pt-2">
                                             <Button type="button" className="rounded-full" onClick={() => startSmartPractice()}>
                                                 <Zap className="size-4" />
                                                 Start smart practice
