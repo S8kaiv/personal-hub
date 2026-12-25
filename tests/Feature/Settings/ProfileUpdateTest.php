@@ -2,8 +2,15 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Enums\FinanceAccountKind;
+use App\Enums\FinanceType;
+use App\Models\FinanceAccount;
+use App\Models\FinanceCategory;
+use App\Models\FinanceTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -119,5 +126,124 @@ class ProfileUpdateTest extends TestCase
                 'currency_code' => 'XYZ',
             ])
             ->assertSessionHasErrors('currency_code');
+    }
+
+    public function test_changing_currency_converts_finance_amounts_using_live_exchange_rate()
+    {
+        Cache::flush();
+        config(['hub.finance.live_exchange_rates' => true]);
+
+        Http::fake([
+            'https://api.frankfurter.dev/*' => Http::response([
+                'amount' => 1.0,
+                'base' => 'PHP',
+                'date' => '2026-12-25',
+                'rates' => [
+                    'USD' => 0.02,
+                    'EUR' => 0.018,
+                ],
+            ], 200),
+        ]);
+
+        $user = User::factory()->create(['currency_code' => 'PHP']);
+        $otherUser = User::factory()->create(['currency_code' => 'PHP']);
+
+        $account = FinanceAccount::create([
+            'user_id' => $user->id,
+            'name' => 'Maya',
+            'kind' => FinanceAccountKind::Ewallet,
+            'color' => '#8b5cf6',
+            'initial_balance_cents' => 100_000, // PHP 1,000.00 -> USD 20.00 (2,000 cents)
+        ]);
+
+        $category = FinanceCategory::create([
+            'user_id' => $user->id,
+            'name' => 'Food',
+            'type' => FinanceType::Expense,
+            'color' => '#f59e0b',
+            'monthly_budget_cents' => 500_000, // PHP 5,000.00 -> USD 100.00 (10,000 cents)
+        ]);
+
+        $tx = FinanceTransaction::create([
+            'user_id' => $user->id,
+            'finance_account_id' => $account->id,
+            'finance_category_id' => $category->id,
+            'type' => FinanceType::Expense,
+            'amount_cents' => 50_000, // PHP 500.00 -> USD 10.00 (1,000 cents)
+            'description' => 'Lunch',
+            'occurred_on' => now()->toDateString(),
+        ]);
+
+        $otherAccount = FinanceAccount::create([
+            'user_id' => $otherUser->id,
+            'name' => 'Cash',
+            'kind' => FinanceAccountKind::Cash,
+            'color' => '#10b981',
+            'initial_balance_cents' => 100_000,
+        ]);
+
+        $this->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'currency_code' => 'USD',
+                'convert_existing_amounts' => true,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success')
+            ->assertRedirect('/settings/profile');
+
+        $this->assertSame('USD', $user->fresh()->currency_code);
+        $this->assertSame(2_000, $account->fresh()->initial_balance_cents);
+        $this->assertSame(10_000, $category->fresh()->monthly_budget_cents);
+        $this->assertSame(1_000, $tx->fresh()->amount_cents);
+        // Other users' amounts remain completely untouched
+        $this->assertSame(100_000, $otherAccount->fresh()->initial_balance_cents);
+    }
+
+    public function test_changing_currency_falls_back_when_live_provider_fails_and_respects_opt_out()
+    {
+        Cache::flush();
+        config(['hub.finance.live_exchange_rates' => true]);
+
+        Http::fake([
+            'https://api.frankfurter.dev/*' => Http::response([], 503),
+        ]);
+
+        $user = User::factory()->create(['currency_code' => 'USD']);
+
+        $account = FinanceAccount::create([
+            'user_id' => $user->id,
+            'name' => 'Bank',
+            'kind' => FinanceAccountKind::Bank,
+            'color' => '#6366f1',
+            'initial_balance_cents' => 10_000, // $100.00
+        ]);
+
+        // Opting out keeps stored numbers untouched
+        $this->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'currency_code' => 'PHP',
+                'convert_existing_amounts' => false,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('PHP', $user->fresh()->currency_code);
+        $this->assertSame(10_000, $account->fresh()->initial_balance_cents);
+
+        // Converting back to USD uses fallback rate (1 / 58.0) cleanly
+        $this->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'currency_code' => 'USD',
+                'convert_existing_amounts' => true,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('USD', $user->fresh()->currency_code);
+        $this->assertSame((int) round(10_000 * round(1.0 / 58.0, 6)), $account->fresh()->initial_balance_cents);
     }
 }
