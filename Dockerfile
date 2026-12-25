@@ -22,8 +22,13 @@ FROM dunglas/frankenphp:1-php8.4 AS runtime
 
 WORKDIR /app
 
-# Install required PHP extensions (PostgreSQL, OPcache, intl, zip, bcmath)
-RUN install-php-extensions \
+# Install CA certificates (required for TiDB Cloud TLS) and PHP extensions (TiDB/MySQL, PostgreSQL, OPcache, intl, zip, bcmath)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    update-ca-certificates && \
+    rm -rf /var/lib/apt/lists/* && \
+    install-php-extensions \
+    pdo_mysql \
     pdo_pgsql \
     pgsql \
     opcache \
