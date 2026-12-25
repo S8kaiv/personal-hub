@@ -2,6 +2,7 @@ import DeleteUser from '@/components/delete-user';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -10,6 +11,7 @@ import SettingsLayout from '@/layouts/settings/layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Transition } from '@headlessui/react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { ArrowRightLeft } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -19,19 +21,46 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: boolean; status?: string }) {
+interface CurrencyRateBundle {
+    base: string;
+    rates: Record<string, number>;
+    source: 'live' | 'fallback';
+    as_of: string | null;
+}
+
+interface ProfileProps {
+    mustVerifyEmail: boolean;
+    status?: string;
+    currencyRates?: CurrencyRateBundle;
+    hasFinanceRecords?: boolean;
+}
+
+function formatRate(rate: number): string {
+    if (rate >= 10) return rate.toFixed(2);
+    if (rate >= 1) return rate.toFixed(3);
+    return rate.toFixed(4);
+}
+
+export default function Profile({ mustVerifyEmail, status, currencyRates, hasFinanceRecords = false }: ProfileProps) {
     const { auth, hub } = usePage<SharedData>().props;
+    const currentCurrency = auth.user.currency_code ?? hub.finance.default_currency;
 
     const { data, setData, patch, errors, processing, recentlySuccessful } = useForm({
         name: auth.user.name,
         email: auth.user.email,
-        currency_code: auth.user.currency_code ?? hub.finance.default_currency,
+        currency_code: currentCurrency,
+        convert_existing_amounts: true as boolean,
     });
+
+    const currencyChanged = data.currency_code !== currentCurrency;
+    const previewRate = currencyChanged ? (currencyRates?.rates?.[data.currency_code] ?? null) : null;
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
 
-        patch(route('profile.update'));
+        patch(route('profile.update'), {
+            preserveScroll: true,
+        });
     };
 
     return (
@@ -94,6 +123,47 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                                     </SelectContent>
                                 </Select>
                                 <InputError message={errors.currency_code} />
+
+                                {currencyChanged && (
+                                    <div className="surface-tile mt-1 space-y-2.5 rounded-2xl p-3.5 text-xs">
+                                        {previewRate !== null && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1.5 font-semibold tabular-num">
+                                                    <ArrowRightLeft className="text-primary size-3.5" />1 {currentCurrency} ≈{' '}
+                                                    {formatRate(previewRate)} {data.currency_code}
+                                                </span>
+                                                <span className="text-muted-foreground text-[11px]">
+                                                    {currencyRates?.source === 'live'
+                                                        ? `Live rate${currencyRates.as_of ? ` · ${currencyRates.as_of}` : ''}`
+                                                        : 'Estimated rate'}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {hasFinanceRecords ? (
+                                            <div className="flex items-start gap-2.5">
+                                                <Checkbox
+                                                    id="convert-existing-amounts"
+                                                    checked={data.convert_existing_amounts}
+                                                    onCheckedChange={(checked) => setData('convert_existing_amounts', checked === true)}
+                                                    className="mt-0.5"
+                                                />
+                                                <div className="space-y-0.5">
+                                                    <Label htmlFor="convert-existing-amounts" className="cursor-pointer text-xs font-semibold">
+                                                        Convert existing wallets, transactions &amp; budgets
+                                                    </Label>
+                                                    <p className="text-muted-foreground text-[11px] leading-relaxed">
+                                                        Uncheck to keep the same numbers and only switch the currency symbol.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <p className="text-muted-foreground text-[11px]">
+                                                Your Money page will display balances and budgets in {data.currency_code}.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
 
                             {mustVerifyEmail && auth.user.email_verified_at === null && (

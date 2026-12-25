@@ -33,6 +33,8 @@ class ProfileUpdateRequest extends FormRequest
                 'string',
                 Rule::in(array_keys(config('hub.finance.currencies', []))),
             ],
+
+            'convert_existing_amounts' => ['sometimes', 'boolean'],
         ];
     }
 }
