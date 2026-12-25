@@ -1,6 +1,6 @@
+import { ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { SpringReveal } from '@/components/motion';
-import { SubjectPill } from '@/components/productivity/subject-pill';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +23,7 @@ import {
     type SubjectSummary,
 } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -37,7 +38,7 @@ import {
     X,
     Zap,
 } from 'lucide-react';
-import { type FormEventHandler, useCallback, useEffect, useState } from 'react';
+import { type FormEventHandler, useCallback, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Today', href: '/dashboard' },
@@ -91,9 +92,117 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
     const [draftAnswer, setDraftAnswer] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+    const cardDirectionRef = useRef(0);
+    const cardStageRef = useRef<HTMLDivElement | null>(null);
+    const hintRef = useRef<HTMLDivElement | null>(null);
+    const completeCardRef = useRef<HTMLDivElement | null>(null);
 
     const safeIndex = pendingExercises.length > 0 ? Math.min(cardIndex, pendingExercises.length - 1) : 0;
     const currentCard = pendingExercises[safeIndex] ?? null;
+
+    // Directional card swap on pointer Prev/Skip (never fires on keyboard 1/2/3 ratings)
+    useIsomorphicLayoutEffect(() => {
+        const dir = cardDirectionRef.current;
+        const el = cardStageRef.current;
+        if (!dir || !el || !currentCard) return;
+        cardDirectionRef.current = 0;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' });
+                } else {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0, x: dir * 20, scale: 0.985 },
+                        { opacity: 1, x: 0, scale: 1, duration: 0.48, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    );
+                }
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [currentCard?.id]);
+
+    // Smooth hint reveal
+    useIsomorphicLayoutEffect(() => {
+        const el = hintRef.current;
+        if (!showHint || !el) return;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.16, ease: 'power2.out', clearProps: 'opacity' });
+                } else {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0, y: -6 },
+                        { opacity: 1, y: 0, duration: 0.42, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    );
+                }
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [showHint]);
+
+    // Rare deck-completion celebration ("You're all caught up!")
+    const isDeckCaughtUp = activeTab === 'deck' && !currentCard && reviewedExercises.length > 0;
+    useIsomorphicLayoutEffect(() => {
+        const el = completeCardRef.current;
+        if (!isDeckCaughtUp || !el) return;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' });
+                    return;
+                }
+
+                const tl = gsap.timeline();
+                tl.fromTo(
+                    el.querySelectorAll('[data-complete-icon]'),
+                    { opacity: 0, scale: 0.88 },
+                    { opacity: 1, scale: 1, duration: 0.7, ease: 'back.out(1.4)', clearProps: 'transform,opacity' },
+                    0,
+                ).fromTo(
+                    el.querySelectorAll('[data-complete-item]'),
+                    { opacity: 0, y: 14 },
+                    { opacity: 1, y: 0, duration: 0.6, stagger: 0.09, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    0.1,
+                );
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [isDeckCaughtUp]);
 
     const customForm = useForm({
         subject_id: filters.subject_id || '',
@@ -156,7 +265,6 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
         [currentCard, draftAnswer, isSubmitting, resetCardView],
     );
 
-    // Instant keyboard shortcuts (1/2/3 when answer is revealed, ignored inside inputs)
     useEffect(() => {
         if (activeTab !== 'deck' || !currentCard || !isRevealed || createOpen) return;
 
@@ -219,6 +327,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
 
     const stepCard = (delta: number) => {
         if (pendingExercises.length <= 1) return;
+        cardDirectionRef.current = delta;
         setCardIndex((prev) => (prev + delta + pendingExercises.length) % pendingExercises.length);
         resetCardView();
     };
@@ -232,49 +341,53 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
         scoredReviewed.length > 0
             ? Math.round(scoredReviewed.reduce((sum, item) => sum + (item.score ?? 0), 0) / scoredReviewed.length)
             : null;
+    const currentSubjectTone = currentCard?.subject
+        ? harmonizeSubjectColor(currentCard.subject.color, theme.seed, isDark, theme.harmonize)
+        : null;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Practice" />
-            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
-                {/* Page Header — buttons locked to a single row on sm+ */}
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                    <div className="min-w-0 max-w-lg">
-                        <p className="eyebrow-mono text-muted-foreground">Learn</p>
-                        <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Practice</h1>
-                        <p className="text-muted-foreground mt-1 text-sm">
-                            Active recall flashcards built from your notes ·{' '}
-                            <span
-                                className="inline-flex rounded-full px-2 py-0.5 text-xs font-bold"
-                                style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
-                            >
-                                +{hub.xp.exercise.easy}–{hub.xp.exercise.hard} XP
-                            </span>
+            <div className="flex flex-1 flex-col gap-5 px-4 pt-1 pb-10 md:px-0">
+                {/* Compact single-row page header */}
+                <div className="flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="eyebrow-mono text-muted-foreground">
+                            Learn · +{hub.xp.exercise.easy}–{hub.xp.exercise.hard} XP
                         </p>
+                        <h1 className="mt-1 truncate text-2xl leading-[1.12] font-bold tracking-[-0.03em] sm:text-[32px]">Practice</h1>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                        <Button type="button" onClick={() => startSmartPractice()}>
-                            <Zap className="size-4" />
-                            Smart practice
+                        <Button type="button" size="sm" className="h-9 rounded-full px-3.5 text-xs sm:px-4" onClick={() => startSmartPractice()}>
+                            <Zap className="size-3.5" />
+                            <span className="sm:hidden">Smart</span>
+                            <span className="hidden sm:inline">Smart practice</span>
                         </Button>
-                        <Button type="button" variant="secondary" onClick={() => setCreateOpen(true)}>
-                            <Plus className="size-4" />
-                            New flashcard
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-9 rounded-full px-3.5 text-xs sm:px-4"
+                            onClick={() => setCreateOpen(true)}
+                        >
+                            <Plus className="size-3.5" />
+                            <span className="sm:hidden">New</span>
+                            <span className="hidden sm:inline">New card</span>
                         </Button>
                     </div>
                 </div>
 
-                {/* Main 12-col Hierarchy: Primary Study Stage (8 cols) + Insights & Subject Decks Rail (4 cols) */}
+                {/* Main 12-col Hierarchy: Primary Study Stage (8 cols) + Hero Snapshot & Subject Decks Rail (4 cols) */}
                 <div className="grid items-start gap-5 lg:grid-cols-12">
                     {/* LEFT: Active Deck Stage */}
                     <div className="space-y-4 lg:col-span-8">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
                             <div className="surface-track inline-flex gap-1 rounded-full p-1">
                                 <button
                                     type="button"
                                     onClick={() => setActiveTab('deck')}
                                     className={cn(
-                                        'pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold',
+                                        'pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
                                         activeTab === 'deck'
                                             ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
                                             : 'text-muted-foreground hover:text-foreground',
@@ -287,7 +400,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                     type="button"
                                     onClick={() => setActiveTab('reviewed')}
                                     className={cn(
-                                        'pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold',
+                                        'pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
                                         activeTab === 'reviewed'
                                             ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
                                             : 'text-muted-foreground hover:text-foreground',
@@ -300,14 +413,20 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
 
                             <div className="flex items-center gap-2">
                                 {activeSubject && (
-                                    <Button type="button" variant="ghost" size="sm" className="h-8 px-2.5 text-xs" onClick={() => filterBySubject('')}>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 rounded-full px-2.5 text-xs"
+                                        onClick={() => filterBySubject('')}
+                                    >
                                         <X className="size-3.5" />
                                         {activeSubject.name}
                                     </Button>
                                 )}
                                 {subjects.length > 0 && (
                                     <Select value={filters.subject_id || 'all'} onValueChange={(value) => filterBySubject(value === 'all' ? '' : value)}>
-                                        <SelectTrigger aria-label="Filter flashcards by subject" className="h-9 w-44 rounded-full text-xs">
+                                        <SelectTrigger aria-label="Filter flashcards by subject" className="h-9 w-40 rounded-full text-xs sm:w-44">
                                             <SelectValue placeholder="All subjects" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -326,6 +445,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                         {activeTab === 'deck' ? (
                             currentCard ? (
                                 <Card className="overflow-hidden">
+                                    <div ref={cardStageRef}>
                                     <CardHeader className="space-y-4 pb-4">
                                         {/* Deck progress + step controls */}
                                         <div className="space-y-2">
@@ -339,7 +459,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                             type="button"
                                                             size="sm"
                                                             variant="ghost"
-                                                            className="h-7 px-2.5 text-xs"
+                                                            className="h-7 rounded-full px-2.5 text-xs"
                                                             onClick={() => stepCard(-1)}
                                                             aria-label="Previous card"
                                                         >
@@ -350,7 +470,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                             type="button"
                                                             size="sm"
                                                             variant="ghost"
-                                                            className="h-7 px-2.5 text-xs"
+                                                            className="h-7 rounded-full px-2.5 text-xs"
                                                             onClick={() => stepCard(1)}
                                                             aria-label="Next card"
                                                         >
@@ -369,11 +489,22 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                         </div>
 
                                         {/* Card metadata row */}
-                                        <div className="flex items-start justify-between gap-2 pt-1">
+                                        <div className="flex items-start justify-between gap-2 pt-0.5">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <SubjectPill subject={currentCard.subject} />
+                                                {currentCard.subject && currentSubjectTone && (
+                                                    <span
+                                                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                        style={{
+                                                            backgroundColor: currentSubjectTone.container,
+                                                            color: currentSubjectTone.onContainer,
+                                                        }}
+                                                    >
+                                                        <span className="size-1.5 rounded-full" style={{ backgroundColor: currentSubjectTone.color }} />
+                                                        {currentCard.subject.name}
+                                                    </span>
+                                                )}
                                                 <span
-                                                    className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize"
+                                                    className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize"
                                                     style={{
                                                         backgroundColor: 'var(--md-primary-container)',
                                                         color: 'var(--md-on-primary-container)',
@@ -382,7 +513,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                     {currentCard.difficulty} · +{hub.xp.exercise[currentCard.difficulty]} XP
                                                 </span>
                                                 {currentCard.source_note && (
-                                                    <Badge variant="outline" className="text-muted-foreground font-normal">
+                                                    <Badge variant="outline" className="text-muted-foreground text-[11px] font-normal">
                                                         <FileText className="mr-1 size-3" />
                                                         {currentCard.source_note.title}
                                                     </Badge>
@@ -392,7 +523,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                 type="button"
                                                 size="icon"
                                                 variant="ghost"
-                                                className="size-8 shrink-0"
+                                                className="size-8 shrink-0 rounded-full"
                                                 onClick={() => handleDelete(currentCard)}
                                                 aria-label="Delete flashcard"
                                             >
@@ -401,7 +532,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                         </div>
 
                                         {/* Prompt */}
-                                        <CardTitle className="pt-1 text-xl leading-snug font-semibold tracking-[-0.025em] sm:text-2xl">
+                                        <CardTitle className="pt-1 text-lg leading-snug font-semibold tracking-[-0.02em] sm:text-2xl">
                                             {currentCard.prompt}
                                         </CardTitle>
                                     </CardHeader>
@@ -410,7 +541,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                         {currentCard.hint && !isRevealed && (
                                             <div>
                                                 {showHint ? (
-                                                    <div className="surface-tile text-muted-foreground rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed">
+                                                    <div ref={hintRef} className="surface-tile text-muted-foreground rounded-2xl px-4 py-3 text-xs leading-relaxed">
                                                         <span className="text-foreground font-semibold">Hint: </span>
                                                         {currentCard.hint}
                                                     </div>
@@ -419,7 +550,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
-                                                        className="text-muted-foreground h-8 px-3 text-xs"
+                                                        className="text-muted-foreground h-8 rounded-full px-3 text-xs"
                                                         onClick={() => setShowHint(true)}
                                                     >
                                                         <HelpCircle className="size-3.5" />
@@ -435,7 +566,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                     <Label htmlFor="practice-scratchpad" className="text-muted-foreground text-xs font-medium">
                                                         {currentCard.difficulty === 'easy'
                                                             ? 'Think of the answer, or jot a quick note (optional)'
-                                                            : 'Jot a quick answer in your own words before peeking (recommended)'}
+                                                            : 'Jot a quick answer in your own words before peeking'}
                                                     </Label>
                                                     <textarea
                                                         id="practice-scratchpad"
@@ -447,7 +578,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                         placeholder="Type what you remember — or leave blank to flip right away…"
                                                     />
                                                 </div>
-                                                <Button type="button" className="w-full" size="lg" onClick={() => setIsRevealed(true)}>
+                                                <Button type="button" className="w-full rounded-full" size="lg" onClick={() => setIsRevealed(true)}>
                                                     <Eye className="size-4" />
                                                     Show answer
                                                 </Button>
@@ -456,14 +587,14 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                             <SpringReveal open={isRevealed}>
                                                 <div className="space-y-4">
                                                     {draftAnswer.trim() !== '' && (
-                                                        <div className="surface-tile space-y-1 rounded-2xl border p-4">
+                                                        <div className="surface-tile space-y-1 rounded-2xl p-4">
                                                             <p className="eyebrow-mono text-muted-foreground">What you wrote</p>
                                                             <p className="text-sm leading-relaxed whitespace-pre-wrap">{draftAnswer.trim()}</p>
                                                         </div>
                                                     )}
 
                                                     <div
-                                                        className="space-y-1.5 rounded-2xl p-5"
+                                                        className="space-y-1.5 rounded-2xl p-4 sm:p-5"
                                                         style={{ backgroundColor: 'var(--c-ok-ctr)', color: 'var(--on-c-ok-ctr)' }}
                                                     >
                                                         <p className="eyebrow-mono opacity-80">Answer</p>
@@ -474,14 +605,15 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                         <p className="text-muted-foreground text-center text-xs font-medium">
                                                             How well did you remember this?
                                                         </p>
-                                                        <div className="grid gap-2 sm:grid-cols-3">
+                                                        <div className="grid grid-cols-3 gap-2">
                                                             <Button
                                                                 type="button"
                                                                 variant="outline"
+                                                                className="rounded-full text-xs sm:text-sm"
                                                                 disabled={isSubmitting}
                                                                 onClick={() => rateCurrentCard('needs_review')}
                                                             >
-                                                                Still fuzzy
+                                                                Fuzzy
                                                                 <kbd className="text-muted-foreground ml-1 hidden font-mono text-[10px] sm:inline">
                                                                     1
                                                                 </kbd>
@@ -489,6 +621,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                             <Button
                                                                 type="button"
                                                                 variant="secondary"
+                                                                className="rounded-full text-xs sm:text-sm"
                                                                 disabled={isSubmitting}
                                                                 onClick={() => rateCurrentCard('good')}
                                                             >
@@ -497,10 +630,11 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                             </Button>
                                                             <Button
                                                                 type="button"
+                                                                className="rounded-full text-xs sm:text-sm"
                                                                 disabled={isSubmitting}
                                                                 onClick={() => rateCurrentCard('mastered')}
                                                             >
-                                                                <CheckCircle2 className="size-4" />
+                                                                <CheckCircle2 className="hidden size-4 sm:inline" />
                                                                 Easy!
                                                                 <kbd className="ml-1 hidden font-mono text-[10px] opacity-75 sm:inline">3</kbd>
                                                             </Button>
@@ -510,27 +644,28 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                             </SpringReveal>
                                         )}
                                     </CardContent>
+                                    </div>
                                 </Card>
                             ) : (
                                 <Card>
-                                    <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-                                        <CheckCircle2 className="size-10" style={{ color: 'var(--c-ok)' }} />
-                                        <div className="space-y-1">
-                                            <h2 className="text-lg font-semibold">
+                                    <CardContent ref={completeCardRef} className="flex flex-col items-center gap-3 py-12 text-center">
+                                        <CheckCircle2 data-complete-icon className="size-10" style={{ color: 'var(--c-ok)' }} />
+                                        <div data-complete-item className="space-y-1">
+                                            <h2 className="text-base font-semibold sm:text-lg">
                                                 {reviewedExercises.length > 0 ? "You're all caught up!" : 'No flashcards in your deck yet'}
                                             </h2>
-                                            <p className="text-muted-foreground max-w-md text-sm">
+                                            <p className="text-muted-foreground max-w-md text-xs leading-relaxed sm:text-sm">
                                                 {reviewedExercises.length > 0
                                                     ? 'Run Smart practice to generate fresh questions from your notes or recycle earlier cards.'
                                                     : 'Write a study note with key points and tap Smart practice, or create your own flashcard.'}
                                             </p>
                                         </div>
-                                        <div className="flex flex-wrap justify-center gap-2 pt-2">
-                                            <Button type="button" onClick={() => startSmartPractice()}>
+                                        <div data-complete-item className="flex flex-wrap justify-center gap-2 pt-2">
+                                            <Button type="button" className="rounded-full" onClick={() => startSmartPractice()}>
                                                 <Zap className="size-4" />
                                                 Start smart practice
                                             </Button>
-                                            <Button type="button" variant="secondary" onClick={() => setCreateOpen(true)}>
+                                            <Button type="button" variant="secondary" className="rounded-full" onClick={() => setCreateOpen(true)}>
                                                 <Plus className="size-4" />
                                                 Create flashcard
                                             </Button>
@@ -538,125 +673,158 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                     </CardContent>
                                 </Card>
                             )
-                        ) : reviewedExercises.length === 0 ? (
+                        ) : (
                             <Card>
-                                <CardContent className="text-muted-foreground py-14 text-center text-sm">
-                                    No reviewed flashcards yet. Finish a card in &ldquo;To practice&rdquo; and it will appear here.
+                                <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
+                                    <div>
+                                        <p className="eyebrow-mono text-muted-foreground">History</p>
+                                        <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Reviewed cards</CardTitle>
+                                    </div>
+                                    <span className="surface-tile text-muted-foreground tabular-num rounded-full px-2 py-0.5 text-[11px] leading-none font-semibold">
+                                        {reviewedExercises.length}
+                                    </span>
+                                </CardHeader>
+                                <CardContent>
+                                    {reviewedExercises.length === 0 ? (
+                                        <p className="text-muted-foreground py-10 text-center text-sm">
+                                            No reviewed flashcards yet. Finish a card in &ldquo;To practice&rdquo; and it will appear here.
+                                        </p>
+                                    ) : (
+                                        <div className="grid gap-3 sm:grid-cols-2">
+                                            {reviewedExercises.map((exercise) => {
+                                                const status = ratingBadge(exercise.score, weakThreshold);
+                                                const tone = exercise.subject
+                                                    ? harmonizeSubjectColor(exercise.subject.color, theme.seed, isDark, theme.harmonize)
+                                                    : null;
+
+                                                return (
+                                                    <div key={exercise.id} className="surface-tile flex flex-col justify-between gap-3 rounded-2xl p-4">
+                                                        <div className="space-y-2">
+                                                            <div className="flex items-start justify-between gap-2">
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    {exercise.subject && tone && (
+                                                                        <span
+                                                                            className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                                                                            style={{ backgroundColor: tone.container, color: tone.onContainer }}
+                                                                        >
+                                                                            <span className="size-1.5 rounded-full" style={{ backgroundColor: tone.color }} />
+                                                                            {exercise.subject.name}
+                                                                        </span>
+                                                                    )}
+                                                                    <span
+                                                                        className="surface-track rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                                                        style={status.style}
+                                                                    >
+                                                                        {status.label}
+                                                                    </span>
+                                                                </div>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    className="size-7 shrink-0 rounded-full"
+                                                                    onClick={() => handleDelete(exercise)}
+                                                                    aria-label="Delete flashcard"
+                                                                >
+                                                                    <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
+                                                                </Button>
+                                                            </div>
+                                                            <p className="text-sm leading-snug font-semibold">{exercise.prompt}</p>
+                                                            <p className="text-muted-foreground line-clamp-3 text-xs leading-relaxed whitespace-pre-wrap">
+                                                                {exercise.reference_answer}
+                                                            </p>
+                                                        </div>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="secondary"
+                                                            className="h-8 w-full rounded-full text-xs"
+                                                            onClick={() => requeueCard(exercise)}
+                                                        >
+                                                            <RotateCcw className="size-3.5" />
+                                                            Practice again
+                                                        </Button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </CardContent>
                             </Card>
-                        ) : (
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                {reviewedExercises.map((exercise) => {
-                                    const status = ratingBadge(exercise.score, weakThreshold);
-                                    return (
-                                        <Card key={exercise.id} className="flex flex-col justify-between">
-                                            <CardHeader className="space-y-2 pb-3">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                        <SubjectPill subject={exercise.subject} />
-                                                        <span
-                                                            className="surface-tile rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                                                            style={status.style}
-                                                        >
-                                                            {status.label}
-                                                        </span>
-                                                    </div>
-                                                    <Button
-                                                        type="button"
-                                                        size="icon"
-                                                        variant="ghost"
-                                                        className="size-8 shrink-0"
-                                                        onClick={() => handleDelete(exercise)}
-                                                        aria-label="Delete flashcard"
-                                                    >
-                                                        <Trash2 className="text-muted-foreground hover:text-destructive size-4" />
-                                                    </Button>
-                                                </div>
-                                                <CardTitle className="text-base leading-snug">{exercise.prompt}</CardTitle>
-                                            </CardHeader>
-                                            <CardContent className="space-y-3 pt-0">
-                                                <p className="surface-tile text-muted-foreground rounded-xl border p-3 text-xs leading-relaxed whitespace-pre-wrap">
-                                                    {exercise.reference_answer}
-                                                </p>
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="secondary"
-                                                    className="w-full text-xs"
-                                                    onClick={() => requeueCard(exercise)}
-                                                >
-                                                    <RotateCcw className="size-3.5" />
-                                                    Practice again
-                                                </Button>
-                                            </CardContent>
-                                        </Card>
-                                    );
-                                })}
-                            </div>
                         )}
                     </div>
 
-                    {/* RIGHT: Session Summary & Subject Decks Rail */}
+                    {/* RIGHT: Hero Deck Snapshot & Subject Decks Rail */}
                     <div className="space-y-4 lg:col-span-4">
-                        <div className="emph-card rounded-[24px] p-5 sm:p-6">
-                            <span className="eyebrow-mono opacity-65">
-                                {avgAccuracy !== null ? 'Session recall' : 'Deck snapshot'}
-                            </span>
-                            <div className="mt-2 flex items-baseline gap-2">
-                                <span className="tabular-num text-4xl leading-none font-semibold">
-                                    {avgAccuracy !== null ? `${avgAccuracy}%` : pendingExercises.length}
-                                </span>
-                                <span className="text-xs opacity-65">
-                                    {avgAccuracy !== null
-                                        ? `${reviewedExercises.length} of ${totalCards} reviewed`
-                                        : pendingExercises.length === 1
-                                          ? 'card ready'
-                                          : 'cards ready'}
-                                </span>
+                        <section className="hero-material overflow-hidden rounded-[24px]">
+                            <div className="p-5 sm:p-6">
+                                <span className="eyebrow-mono opacity-75">{avgAccuracy !== null ? 'Session recall' : 'Deck snapshot'}</span>
+                                <div className="mt-1.5 flex items-baseline gap-2">
+                                    <span className="tabular-num text-3xl leading-none font-bold tracking-[-0.03em] sm:text-4xl">
+                                        {avgAccuracy !== null ? `${avgAccuracy}%` : pendingExercises.length}
+                                    </span>
+                                    <span className="text-xs opacity-75">
+                                        {avgAccuracy !== null
+                                            ? `${reviewedExercises.length} of ${totalCards} reviewed`
+                                            : pendingExercises.length === 1
+                                              ? 'card ready'
+                                              : 'cards ready'}
+                                    </span>
+                                </div>
+
+                                <div
+                                    className="mt-4 h-1.5 w-full overflow-hidden rounded-full"
+                                    style={{ backgroundColor: 'color-mix(in srgb, currentColor 16%, transparent)' }}
+                                >
+                                    <div
+                                        className="h-full rounded-full transition-[width] duration-200 ease-[var(--ease-out)]"
+                                        style={{
+                                            width: `${avgAccuracy !== null ? avgAccuracy : reviewedPct}%`,
+                                            backgroundColor: 'currentColor',
+                                        }}
+                                    />
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => startSmartPractice()}
+                                    className="pressable mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+                                    style={{
+                                        backgroundColor: 'color-mix(in srgb, currentColor 14%, transparent)',
+                                    }}
+                                >
+                                    <Zap className="size-3.5" />
+                                    Generate from notes
+                                </button>
                             </div>
 
                             <div
-                                className="mt-4 h-1.5 w-full overflow-hidden rounded-full"
-                                style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 15%, transparent)' }}
+                                className="grid grid-cols-2 divide-x border-t text-xs"
+                                style={{
+                                    borderColor: 'color-mix(in srgb, currentColor 14%, transparent)',
+                                }}
                             >
-                                <div
-                                    className="h-full rounded-full transition-[width] duration-200 ease-[var(--ease-out)]"
-                                    style={{
-                                        width: `${avgAccuracy !== null ? avgAccuracy : reviewedPct}%`,
-                                        backgroundColor: 'var(--md-acc)',
-                                    }}
-                                />
+                                <div className="px-4 py-3">
+                                    <p className="eyebrow-mono opacity-65">Ready</p>
+                                    <p className="tabular-num mt-0.5 text-sm font-semibold">{pendingExercises.length} cards</p>
+                                </div>
+                                <div className="px-4 py-3" style={{ borderColor: 'color-mix(in srgb, currentColor 14%, transparent)' }}>
+                                    <p className="eyebrow-mono opacity-65">Deck XP</p>
+                                    <p className="tabular-num mt-0.5 text-sm font-semibold">+{potentialXp} XP</p>
+                                </div>
                             </div>
-
-                            <p className="mt-3 text-xs opacity-75">
-                                {pendingExercises.length > 0 ? (
-                                    <>
-                                        Finish this deck for up to{' '}
-                                        <b className="tabular-num" style={{ color: 'var(--md-acc)' }}>
-                                            +{potentialXp} XP
-                                        </b>
-                                    </>
-                                ) : (
-                                    'Pull new questions from your notes anytime.'
-                                )}
-                            </p>
-
-                            <button
-                                type="button"
-                                onClick={() => startSmartPractice()}
-                                className="pressable mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold"
-                                style={{ backgroundColor: 'var(--md-acc)', color: 'var(--md-on-acc)' }}
-                            >
-                                <Zap className="size-3.5" />
-                                Generate from notes
-                            </button>
-                        </div>
+                        </section>
 
                         {insights.length > 0 && (
                             <Card>
-                                <CardHeader className="flex flex-row items-center justify-between pb-3">
-                                    <CardTitle className="text-base">Subject decks</CardTitle>
-                                    <span className="eyebrow-mono text-muted-foreground">{insights.length}</span>
+                                <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
+                                    <div>
+                                        <p className="eyebrow-mono text-muted-foreground">By subject</p>
+                                        <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Subject decks</CardTitle>
+                                    </div>
+                                    <span className="surface-tile text-muted-foreground tabular-num rounded-full px-2 py-0.5 text-[11px] leading-none font-semibold">
+                                        {insights.length}
+                                    </span>
                                 </CardHeader>
                                 <CardContent className="space-y-2">
                                     {insights.map((insight) => {
@@ -667,16 +835,16 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                             <div
                                                 key={insight.subject_id}
                                                 className={cn(
-                                                    'flex items-center justify-between gap-2 rounded-2xl border p-3 transition-[border-color,background-color] duration-150',
+                                                    'flex items-center justify-between gap-2 rounded-2xl p-3 transition-[background-color,box-shadow] duration-150',
                                                     isSelected
-                                                        ? 'border-primary bg-[var(--md-secondary-container)]/45'
-                                                        : 'surface-tile border-transparent',
+                                                        ? 'bg-[var(--md-secondary-container)]/55 ring-1 ring-primary/40'
+                                                        : 'surface-tile',
                                                 )}
                                                 style={
                                                     insight.is_weak_area && !isSelected
                                                         ? {
-                                                              borderColor: 'var(--c-warn)',
-                                                              backgroundColor: 'color-mix(in srgb, var(--c-warn-ctr) 26%, var(--card))',
+                                                              backgroundColor: 'color-mix(in srgb, var(--c-warn-ctr) 26%, var(--md-surface-2))',
+                                                              boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--c-warn) 38%, transparent)',
                                                           }
                                                         : undefined
                                                 }
@@ -707,7 +875,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                                     type="button"
                                                     size="icon"
                                                     variant={insight.is_weak_area ? 'default' : 'secondary'}
-                                                    className="size-8 shrink-0"
+                                                    className="size-8 shrink-0 rounded-full"
                                                     onClick={() => startSmartPractice(insight.subject_id)}
                                                     aria-label={`Practice ${insight.subject_name}`}
                                                     title={`Practice ${insight.subject_name}`}
@@ -726,7 +894,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                 <Dialog open={createOpen} onOpenChange={setCreateOpen}>
                     <DialogContent className="sm:max-w-lg">
                         <DialogHeader>
-                            <DialogTitle>New Flashcard</DialogTitle>
+                            <DialogTitle>New flashcard</DialogTitle>
                             <DialogDescription>Add your own question and answer to practice anytime.</DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleCreateCustom} className="space-y-4">
@@ -787,7 +955,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                             </div>
 
                             <div className="space-y-1.5">
-                                <Label htmlFor="custom-hint">Hint (Optional)</Label>
+                                <Label htmlFor="custom-hint">Hint (optional)</Label>
                                 <Input
                                     id="custom-hint"
                                     maxLength={500}
@@ -807,7 +975,7 @@ export default function ExercisesIndex({ exercises, subjects, insights, filters 
                                     className={TEXTAREA_CLASS}
                                     value={customForm.data.reference_answer}
                                     onChange={(e) => customForm.setData('reference_answer', e.target.value)}
-                                    placeholder="Write the clear answer you want to remember..."
+                                    placeholder="Write the clear answer you want to remember…"
                                     required
                                 />
                                 <InputError message={customForm.errors.reference_answer} />

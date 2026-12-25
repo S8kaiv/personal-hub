@@ -18,16 +18,7 @@ import {
     TonalPalette,
 } from '@material/material-color-utilities';
 
-export type SchemeVariant =
-    | 'tonal-spot'
-    | 'vibrant'
-    | 'expressive'
-    | 'content'
-    | 'fidelity'
-    | 'fruit-salad'
-    | 'rainbow'
-    | 'neutral'
-    | 'monochrome';
+export type SchemeVariant = 'tonal-spot' | 'vibrant' | 'expressive' | 'content' | 'fidelity' | 'fruit-salad' | 'rainbow' | 'neutral' | 'monochrome';
 
 export type ThemeContrast = 0 | 0.5 | 1;
 
@@ -48,40 +39,53 @@ export interface WallpaperPreset {
 
 export const WALLPAPER_PRESETS: WallpaperPreset[] = [
     {
+        id: 'strawberry-jam',
+        name: 'Strawberry Jam',
+        seed: '#D65A6A',
+        gradient:
+            'radial-gradient(circle at 25% 75%, #D65A6A, transparent 60%), radial-gradient(circle at 78% 20%, #FFDF8C, transparent 55%), linear-gradient(135deg, #FFF6E6, #F2A7B0)',
+    },
+    {
         id: 'meadow',
         name: 'Meadow',
         seed: '#8BC34A',
-        gradient: 'radial-gradient(circle at 25% 75%, #4E9F3D, transparent 60%), radial-gradient(circle at 75% 20%, #DDF08E, transparent 55%), linear-gradient(135deg, #EEF7CF, #8FC243)',
+        gradient:
+            'radial-gradient(circle at 25% 75%, #4E9F3D, transparent 60%), radial-gradient(circle at 75% 20%, #DDF08E, transparent 55%), linear-gradient(135deg, #EEF7CF, #8FC243)',
     },
     {
         id: 'dusk',
         name: 'Dusk',
         seed: '#DA7A6F',
-        gradient: 'radial-gradient(circle at 80% 80%, #FF9E6B, transparent 55%), radial-gradient(circle at 20% 30%, #7A3FA8, transparent 55%), linear-gradient(135deg, #2B1B4A, #E0607E)',
+        gradient:
+            'radial-gradient(circle at 80% 80%, #FF9E6B, transparent 55%), radial-gradient(circle at 20% 30%, #7A3FA8, transparent 55%), linear-gradient(135deg, #2B1B4A, #E0607E)',
     },
     {
         id: 'ocean',
         name: 'Ocean',
         seed: '#1C8EC4',
-        gradient: 'radial-gradient(circle at 70% 70%, #3FC1E0, transparent 55%), radial-gradient(circle at 20% 20%, #0B3D66, transparent 55%), linear-gradient(135deg, #03203A, #1C6EA4)',
+        gradient:
+            'radial-gradient(circle at 70% 70%, #3FC1E0, transparent 55%), radial-gradient(circle at 20% 20%, #0B3D66, transparent 55%), linear-gradient(135deg, #03203A, #1C6EA4)',
     },
     {
         id: 'ember',
         name: 'Ember',
         seed: '#E66324',
-        gradient: 'radial-gradient(circle at 70% 60%, #FF8A3D, transparent 55%), radial-gradient(circle at 20% 80%, #7A1F0A, transparent 55%), linear-gradient(135deg, #2A0E06, #C2410C)',
+        gradient:
+            'radial-gradient(circle at 70% 60%, #FF8A3D, transparent 55%), radial-gradient(circle at 20% 80%, #7A1F0A, transparent 55%), linear-gradient(135deg, #2A0E06, #C2410C)',
     },
     {
         id: 'sakura',
         name: 'Sakura',
         seed: '#E07A9B',
-        gradient: 'radial-gradient(circle at 30% 70%, #E06C8F, transparent 50%), radial-gradient(circle at 85% 85%, #C9A2D8, transparent 45%), linear-gradient(135deg, #FCE8EE, #F4A7BB)',
+        gradient:
+            'radial-gradient(circle at 30% 70%, #E06C8F, transparent 50%), radial-gradient(circle at 85% 85%, #C9A2D8, transparent 45%), linear-gradient(135deg, #FCE8EE, #F4A7BB)',
     },
     {
         id: 'slate',
         name: 'Slate',
         seed: '#6E7A8A',
-        gradient: 'radial-gradient(circle at 70% 30%, #BFC4CC, transparent 55%), radial-gradient(circle at 20% 80%, #4A4F58, transparent 55%), linear-gradient(135deg, #2A2D33, #8A8F99)',
+        gradient:
+            'radial-gradient(circle at 70% 30%, #BFC4CC, transparent 55%), radial-gradient(circle at 20% 80%, #4A4F58, transparent 55%), linear-gradient(135deg, #2A2D33, #8A8F99)',
     },
 ];
 
@@ -98,11 +102,11 @@ export const SCHEME_VARIANTS: { id: SchemeVariant; label: string }[] = [
 ];
 
 export const DEFAULT_THEME_SETTINGS: MaterialThemeSettings = {
-    seed: '#8BC34A',
+    seed: '#D65A6A',
     variant: 'tonal-spot',
     contrast: 0,
     harmonize: true,
-    presetId: 'meadow',
+    presetId: 'strawberry-jam',
 };
 
 const VARIANT_MAP = {
@@ -258,7 +262,7 @@ export function buildMaterialTokens(settings: MaterialThemeSettings, isDark: boo
         '--md-on-primary-fixed': onPrimaryFixed,
         '--md-tertiary-fixed-dim': tertiaryFixedDim,
 
-        // Layered Personal Hub roles
+        // Layered Pcake roles
         '--md-canvas': canvas,
         '--md-side': side,
         '--md-card': card,
@@ -330,11 +334,13 @@ export function applyMaterialThemeToDocument(settings: MaterialThemeSettings, is
     if (typeof document === 'undefined') return;
     const tokens = buildMaterialTokens(settings, isDark);
     const root = document.documentElement;
+    root.style.colorScheme = isDark ? 'dark' : 'light';
     for (const [key, value] of Object.entries(tokens)) {
         root.style.setProperty(key, value);
     }
 
-    const themeColor = tokens['--md-canvas'] || (isDark ? '#121410' : '#eeefe3');
+    const brandScope = typeof document !== 'undefined' && Boolean(document.querySelector('.brand-scope'));
+    const themeColor = brandScope ? (isDark ? '#1e120b' : '#fbf3e4') : tokens['--md-canvas'] || (isDark ? '#1e120b' : '#fbf3e4');
     document.querySelectorAll('meta[name="theme-color"]').forEach((tag) => {
         tag.setAttribute('content', themeColor);
     });

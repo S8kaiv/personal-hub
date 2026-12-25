@@ -10,6 +10,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarTrigger,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import { useAppearance } from '@/hooks/use-appearance';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,7 @@ const lifeNavItems: NavItem[] = [
 
 function NavSection({ label, items, bordered = false }: { label?: string; items: NavItem[]; bordered?: boolean }) {
     const page = usePage();
+    const { setOpenMobile } = useSidebar();
     const currentPath = page.url.split('?')[0];
 
     return (
@@ -69,7 +71,7 @@ function NavSection({ label, items, bordered = false }: { label?: string; items:
                                         'bg-[var(--md-secondary-container)] font-semibold text-[var(--md-on-secondary-container)] hover:bg-[var(--md-secondary-container)]',
                                 )}
                             >
-                                <Link href={item.url} prefetch>
+                                <Link href={item.url} prefetch onClick={() => setOpenMobile(false)}>
                                     {item.icon && <item.icon className="size-[18px] shrink-0" />}
                                     <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
                                 </Link>
@@ -84,6 +86,7 @@ function NavSection({ label, items, bordered = false }: { label?: string; items:
 
 export function AppSidebar() {
     const { isDark, updateAppearance } = useAppearance();
+    const { setOpenMobile } = useSidebar();
 
     return (
         <Sidebar collapsible="icon" variant="inset">
@@ -92,6 +95,7 @@ export function AppSidebar() {
                     <Link
                         href="/dashboard"
                         prefetch
+                        onClick={() => setOpenMobile(false)}
                         className="flex min-w-0 items-center gap-2 rounded-xl py-1 pr-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:pr-0"
                     >
                         <AppLogo />
@@ -116,7 +120,7 @@ export function AppSidebar() {
                             onClick={() => updateAppearance('light')}
                             aria-label="Light mode"
                             className={cn(
-                                'pressable flex h-6 w-7 items-center justify-center rounded-full',
+                                'pressable flex h-8 w-9 items-center justify-center rounded-full md:h-6 md:w-7',
                                 !isDark && 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]',
                             )}
                         >
@@ -127,7 +131,7 @@ export function AppSidebar() {
                             onClick={() => updateAppearance('dark')}
                             aria-label="Dark mode"
                             className={cn(
-                                'pressable flex h-6 w-7 items-center justify-center rounded-full',
+                                'pressable flex h-8 w-9 items-center justify-center rounded-full md:h-6 md:w-7',
                                 isDark && 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]',
                             )}
                         >

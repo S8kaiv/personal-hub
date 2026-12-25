@@ -1,16 +1,17 @@
+import { CollapsibleReveal, ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { type ActiveTimerState, createFocusTimerFromSession, FocusTimerCard, loadStoredTimer } from '@/components/productivity/focus-timer-card';
-import { StudySessionStatusBadge } from '@/components/productivity/study-session-status-badge';
-import { SubjectPill } from '@/components/productivity/subject-pill';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import { harmonizeSubjectColor } from '@/lib/material-theme';
 import { cn } from '@/lib/utils';
 import {
     type BreadcrumbItem,
@@ -22,19 +23,20 @@ import {
     type SubjectSummary,
 } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import {
     AlertTriangle,
     CalendarClock,
+    Check,
     CheckCircle2,
     ClipboardList,
     Clock,
-    Pencil,
     Play,
     Plus,
     RotateCcw,
+    SlidersHorizontal,
     Trash2,
     X,
-    Zap,
 } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
@@ -89,14 +91,19 @@ function toIsoString(localDateTime: string): string {
 function formatScheduledAt(iso: string): string {
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return iso;
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 function formatDuration(minutes: number): string {
+    if (minutes <= 0) return '0m';
     if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     const remainder = minutes % 60;
     return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
+}
+
+function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+    return `${count} ${count === 1 ? singular : plural}`;
 }
 
 function isPastDue(session: StudySession): boolean {
@@ -114,11 +121,11 @@ function groupPlannedSessions(sessions: StudySession[]) {
     const tomorrowStart = todayStart + 86_400_000;
     const dayAfterStart = tomorrowStart + 86_400_000;
 
-    const groups: { key: string; label: string; description: string; items: StudySession[] }[] = [
-        { key: 'missed', label: 'Needs Reschedule', description: 'Missed blocks — shift to today or tomorrow in one click.', items: [] },
-        { key: 'today', label: 'Today', description: 'Scheduled focus blocks for today.', items: [] },
-        { key: 'tomorrow', label: 'Tomorrow', description: 'Lined up for tomorrow.', items: [] },
-        { key: 'upcoming', label: 'Upcoming', description: 'Planned later this week and beyond.', items: [] },
+    const groups: { key: string; label: string; items: StudySession[] }[] = [
+        { key: 'missed', label: 'Needs reschedule', items: [] },
+        { key: 'today', label: 'Today', items: [] },
+        { key: 'tomorrow', label: 'Tomorrow', items: [] },
+        { key: 'upcoming', label: 'Upcoming', items: [] },
     ];
 
     for (const session of sessions) {
@@ -148,6 +155,7 @@ interface StudySessionsIndexProps {
 
 export default function StudySessionsIndex({ studySessions, subjects, suggestions, filters }: StudySessionsIndexProps) {
     const { hub } = usePage<SharedData>().props;
+    const { theme, isDark } = useAppearance();
     const {
         min_minutes: minMinutes,
         max_minutes: maxMinutes,
@@ -155,13 +163,60 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
         duration_presets: durationPresets,
     } = hub.study_session;
 
+    const plannedSessions = studySessions.filter((s) => s.status === 'planned');
+    const historySessions = studySessions.filter((s) => s.status !== 'planned');
+    const completedSessions = studySessions.filter((s) => s.status === 'completed');
+
     const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(() => loadStoredTimer());
-    const [activeTab, setActiveTab] = useState<'planned' | 'history'>(() =>
-        filters.status === 'completed' || filters.status === 'skipped' ? 'history' : 'planned',
-    );
+    const [activeTab, setActiveTab] = useState<'planned' | 'history'>(() => {
+        if (filters.status === 'completed' || filters.status === 'skipped') return 'history';
+        if (plannedSessions.length === 0 && historySessions.length > 0) return 'history';
+        return 'planned';
+    });
+    const [quickDuration, setQuickDuration] = useState<number>(defaultMinutes);
+    const [planModalOpen, setPlanModalOpen] = useState(false);
     const [searchInput, setSearchInput] = useState(filters.search ?? '');
+    const [filtersOpen, setFiltersOpen] = useState(Boolean(filters.subject_id));
     const [editingSession, setEditingSession] = useState<StudySession | null>(null);
     const searchTimeoutRef = useRef<number | null>(null);
+    const pendingAutoStartTitleRef = useRef<string | null>(null);
+    const launcherRef = useRef<HTMLElement | null>(null);
+    const hadActiveTimerRef = useRef(Boolean(activeTimer));
+
+    useIsomorphicLayoutEffect(() => {
+        if (activeTimer) {
+            hadActiveTimerRef.current = true;
+            return;
+        }
+        if (!hadActiveTimerRef.current || !launcherRef.current) return;
+        hadActiveTimerRef.current = false;
+
+        const el = launcherRef.current;
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+                if (reduce) {
+                    gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' });
+                } else {
+                    gsap.fromTo(
+                        el,
+                        { opacity: 0, y: 14, scale: 0.985 },
+                        { opacity: 1, y: 0, scale: 1, duration: 0.58, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                    );
+                }
+            },
+            el,
+        );
+
+        return () => mm.revert();
+    }, [activeTimer]);
 
     useEffect(() => {
         return () => {
@@ -170,6 +225,19 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
             }
         };
     }, []);
+
+    // When a 1-tap "Start focus" creates a session, auto-launch its timer as soon as Inertia refreshes the list
+    useEffect(() => {
+        const targetTitle = pendingAutoStartTitleRef.current;
+        if (!targetTitle) return;
+
+        const match = studySessions.find((s) => s.status === 'planned' && s.title === targetTitle);
+        if (match) {
+            pendingAutoStartTitleRef.current = null;
+            setActiveTimer(createFocusTimerFromSession(match));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }, [studySessions]);
 
     const createForm = useForm({
         title: '',
@@ -219,9 +287,11 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
             window.clearTimeout(searchTimeoutRef.current);
         }
         setSearchInput('');
+        setFiltersOpen(false);
         router.get(route('study-sessions.index'), {}, { preserveState: true, preserveScroll: true, replace: true });
     };
 
+    const activeFilterCount = filters.subject_id ? 1 : 0;
     const hasActiveFilters = Boolean(filters.subject_id || searchInput.trim());
 
     const handleCreate: FormEventHandler = (e) => {
@@ -237,6 +307,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
             preserveScroll: true,
             onSuccess: () => {
                 setActiveTab('planned');
+                setPlanModalOpen(false);
                 createForm.setData({
                     ...createForm.data,
                     title: '',
@@ -247,20 +318,48 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
         });
     };
 
-    const scheduleSuggestion = (suggestion: StudySuggestion) => {
+    const scheduleSuggestion = (suggestion: StudySuggestion, autoStart = false) => {
+        if (autoStart) {
+            pendingAutoStartTitleRef.current = suggestion.title;
+        }
         router.post(
             route('study-sessions.store'),
             {
                 title: suggestion.title,
                 subject_id: suggestion.subject_id,
                 assignment_id: suggestion.assignment_id,
-                scheduled_at: toIsoString(defaultLocalDateTimeInput()),
+                scheduled_at: autoStart ? new Date().toISOString() : toIsoString(defaultLocalDateTimeInput()),
                 duration_minutes: suggestion.duration_minutes,
                 notes: suggestion.reason,
             },
             {
                 preserveScroll: true,
                 onSuccess: () => setActiveTab('planned'),
+                onError: () => {
+                    pendingAutoStartTitleRef.current = null;
+                },
+            },
+        );
+    };
+
+    const startQuickFocus = (durationMinutes: number) => {
+        const title = `${formatDuration(durationMinutes)} Focus Session`;
+        pendingAutoStartTitleRef.current = title;
+        router.post(
+            route('study-sessions.store'),
+            {
+                title,
+                subject_id: null,
+                scheduled_at: new Date().toISOString(),
+                duration_minutes: durationMinutes,
+                notes: null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setActiveTab('planned'),
+                onError: () => {
+                    pendingAutoStartTitleRef.current = null;
+                },
             },
         );
     };
@@ -323,153 +422,180 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
         if (activeTimer?.sessionId === session.id) {
             setActiveTimer(null);
         }
-        router.delete(route('study-sessions.destroy', session.id), { preserveScroll: true });
+        router.delete(route('study-sessions.destroy', session.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (editingSession?.id === session.id) {
+                    setEditingSession(null);
+                }
+            },
+        });
     };
 
-    const plannedSessions = studySessions.filter((s) => s.status === 'planned');
-    const historySessions = studySessions.filter((s) => s.status !== 'planned');
     const plannedGroups = groupPlannedSessions(plannedSessions);
+    const nextPlanned = plannedSessions[0] ?? null;
+    const heroSuggestion = !nextPlanned ? (suggestions[0] ?? null) : null;
+    const secondarySuggestions = heroSuggestion ? suggestions.slice(1) : suggestions;
 
-    const renderSessionCard = (session: StudySession) => {
+    const totalFocusedMinutes = completedSessions.reduce((sum, s) => sum + (s.actual_minutes ?? s.duration_minutes), 0);
+    const totalPlannedMinutes = plannedSessions.reduce((sum, s) => sum + s.duration_minutes, 0);
+
+    const visibleItems = activeTab === 'planned' ? plannedSessions : historySessions;
+    const showSearchBar = visibleItems.length > 0 || hasActiveFilters;
+
+    const renderSessionRow = (session: StudySession) => {
         const pastDue = isPastDue(session);
         const completed = session.status === 'completed';
         const skipped = session.status === 'skipped';
         const isRunningThis = activeTimer?.mode === 'focus' && activeTimer.sessionId === session.id;
+        const subjectTone = session.subject ? harmonizeSubjectColor(session.subject.color, theme.seed, isDark, theme.harmonize) : null;
 
         return (
             <li
                 key={session.id}
                 className={cn(
-                    'space-y-3 rounded-2xl border p-4',
-                    isRunningThis ? 'border-primary bg-[var(--md-primary-container)]/25' : completed || skipped ? 'surface-tile opacity-85' : 'bg-card',
+                    'space-y-2.5 rounded-2xl p-3.5 transition-[background-color,box-shadow] duration-150',
+                    isRunningThis
+                        ? 'bg-[var(--md-primary-container)]/35 ring-1 ring-primary/45'
+                        : completed || skipped
+                          ? 'surface-tile opacity-80'
+                          : 'surface-tile',
                 )}
                 style={
                     pastDue && !isRunningThis
                         ? {
-                              borderColor: 'var(--c-warn)',
-                              backgroundColor: 'color-mix(in srgb, var(--c-warn-ctr) 24%, var(--card))',
+                              backgroundColor: 'color-mix(in srgb, var(--c-warn-ctr) 24%, var(--md-surface-2))',
+                              boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--c-warn) 36%, transparent)',
                           }
                         : undefined
                 }
             >
-                <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h4 className={cn('text-base font-semibold tracking-[-0.015em]', (completed || skipped) && 'text-muted-foreground line-through')}>
+                <div className="flex items-center gap-3">
+                    {/* Left status / 1-tap start button */}
+                    {session.status === 'planned' ? (
+                        <button
+                            type="button"
+                            onClick={() => handleStartFocus(session)}
+                            aria-label={`Start focus for ${session.title}`}
+                            className={cn(
+                                'pressable flex size-9 shrink-0 items-center justify-center rounded-full transition-transform',
+                                isRunningThis
+                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                    : 'bg-primary text-primary-foreground',
+                            )}
+                        >
+                            <Play className="ml-0.5 size-3.5 fill-current" />
+                        </button>
+                    ) : (
+                        <span
+                            className="flex size-9 shrink-0 items-center justify-center rounded-full"
+                            style={
+                                completed
+                                    ? { backgroundColor: 'var(--c-ok-ctr)', color: 'var(--on-c-ok-ctr)' }
+                                    : { backgroundColor: 'var(--md-surface-3)' }
+                            }
+                        >
+                            {completed ? <Check className="size-4 stroke-[2.5]" /> : <Clock className="text-muted-foreground size-4" />}
+                        </span>
+                    )}
+
+                    {/* Center: Tap to edit */}
+                    <button type="button" onClick={() => openEditModal(session)} className="min-w-0 flex-1 space-y-1 text-left">
+                        <div className="flex items-center gap-2">
+                            <span
+                                className={cn(
+                                    'truncate text-[15px] leading-snug font-semibold tracking-[-0.015em]',
+                                    (completed || skipped) && 'text-muted-foreground',
+                                )}
+                            >
                                 {session.title}
-                            </h4>
+                            </span>
                             {pastDue && (
                                 <span
-                                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
                                     style={{ backgroundColor: 'var(--c-warn-ctr)', color: 'var(--on-c-warn-ctr)' }}
                                 >
-                                    <AlertTriangle className="size-3" />
-                                    Missed window
+                                    <AlertTriangle className="size-2.5" />
+                                    Missed
                                 </span>
                             )}
                         </div>
-                        {session.notes && <p className="text-muted-foreground line-clamp-2 text-sm whitespace-pre-line">{session.notes}</p>}
-                    </div>
 
-                    <div className="flex shrink-0 items-center gap-0.5">
-                        <Button type="button" size="icon" variant="ghost" className="size-8" onClick={() => openEditModal(session)} aria-label={`Edit ${session.title}`}>
-                            <Pencil className="size-3.5" />
-                        </Button>
-                        <Button type="button" size="icon" variant="ghost" className="size-8" onClick={() => handleDelete(session)} aria-label={`Delete ${session.title}`}>
-                            <Trash2 className="text-destructive size-3.5" />
-                        </Button>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <SubjectPill subject={session.subject} />
-                    {session.assignment && (
-                        <Badge variant="outline" className="max-w-52 text-xs">
-                            <ClipboardList className="mr-1 size-3 shrink-0" />
-                            <span className="truncate">{session.assignment.title}</span>
-                        </Badge>
-                    )}
-                    <StudySessionStatusBadge status={session.status} />
-                    <Badge variant="secondary" className="text-xs font-medium">
-                        <Clock className="mr-1 size-3" />
-                        {completed && session.actual_minutes
-                            ? `${formatDuration(session.actual_minutes)} focused`
-                            : formatDuration(session.duration_minutes)}
-                    </Badge>
-                    <span
-                        className={cn(
-                            'inline-flex items-center gap-1 text-xs',
-                            pastDue ? 'font-semibold' : 'text-muted-foreground',
-                        )}
-                        style={pastDue ? { color: 'var(--c-warn)' } : undefined}
-                    >
-                        <CalendarClock className="size-3.5" />
-                        {formatScheduledAt(session.scheduled_at)}
-                    </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
-                    {pastDue && (
-                        <>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-8 px-3 text-xs"
-                                onClick={() => handleQuickReschedule(session, 'later_today')}
+                        <div className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+                            {session.subject && subjectTone && (
+                                <span className="text-foreground/85 inline-flex items-center gap-1.5 font-medium">
+                                    <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: subjectTone.color }} />
+                                    <span className="max-w-[130px] truncate">{session.subject.name}</span>
+                                </span>
+                            )}
+                            {session.subject && <span className="opacity-45">·</span>}
+                            <span
+                                className="tabular-num"
+                                style={pastDue ? { color: 'var(--c-warn)', fontWeight: 600 } : undefined}
                             >
-                                Later today (+2h)
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-8 px-3 text-xs"
-                                onClick={() => handleQuickReschedule(session, 'tomorrow')}
-                            >
-                                Tomorrow
-                            </Button>
-                        </>
-                    )}
+                                {formatScheduledAt(session.scheduled_at)}
+                            </span>
+                            <span className="opacity-45">·</span>
+                            <span className="tabular-num">
+                                {completed && session.actual_minutes
+                                    ? `${formatDuration(session.actual_minutes)} focused`
+                                    : formatDuration(session.duration_minutes)}
+                            </span>
+                            {session.assignment && (
+                                <Badge variant="outline" className="ml-0.5 max-w-40 text-[10px] font-normal">
+                                    <ClipboardList className="mr-1 size-2.5 shrink-0" />
+                                    <span className="truncate">{session.assignment.title}</span>
+                                </Badge>
+                            )}
+                        </div>
+                    </button>
 
+                    {/* Right quick action */}
                     {session.status === 'planned' ? (
-                        <>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={isRunningThis ? 'secondary' : 'default'}
-                                className="h-8 px-3.5 text-xs"
-                                onClick={() => handleStartFocus(session)}
-                            >
-                                <Play className="size-3.5" />
-                                {isRunningThis ? 'Focusing' : 'Start focus'}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                className="ml-auto h-8 px-3.5 text-xs"
-                                onClick={() => handleStatusChange(session, 'completed')}
-                                title="Mark completed without using timer"
-                            >
-                                <CheckCircle2 className="size-3.5" style={{ color: 'var(--c-ok)' }} />
-                                Done
-                            </Button>
-                        </>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 shrink-0 rounded-full"
+                            onClick={() => handleStatusChange(session, 'completed')}
+                            aria-label={`Mark ${session.title} done`}
+                            title="Mark completed"
+                        >
+                            <CheckCircle2 className="size-4" style={{ color: 'var(--c-ok)' }} />
+                        </Button>
                     ) : (
                         <Button
                             type="button"
                             size="sm"
-                            variant="outline"
-                            className="h-8 px-3 text-xs"
+                            variant="ghost"
+                            className="text-muted-foreground h-8 shrink-0 rounded-full px-2.5 text-xs"
                             onClick={() => handleStatusChange(session, 'planned')}
                             title="Return to Planned"
                         >
                             <RotateCcw className="size-3.5" />
-                            Replan
+                            <span className="hidden sm:inline">Replan</span>
                         </Button>
                     )}
                 </div>
+
+                {pastDue && (
+                    <div className="flex items-center gap-2 pl-12">
+                        <button
+                            type="button"
+                            onClick={() => handleQuickReschedule(session, 'later_today')}
+                            className="surface-track pressable rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                            Move +2h today
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleQuickReschedule(session, 'tomorrow')}
+                            className="surface-track pressable rounded-full px-3 py-1 text-[11px] font-semibold"
+                        >
+                            Tomorrow 9 AM
+                        </button>
+                    </div>
+                )}
             </li>
         );
     };
@@ -477,321 +603,615 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Study sessions" />
-            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
-                <div>
-                    <p className="eyebrow-mono text-muted-foreground">Focus</p>
-                    <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Study sessions</h1>
-                    <p className="text-muted-foreground mt-1 text-sm">
-                        Plan focused study blocks, run the focus &amp; break timer, and earn{' '}
-                        <span
-                            className="rounded-full px-2 py-0.5 text-xs font-bold"
-                            style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
-                        >
-                            +{hub.xp.study_session} XP
-                        </span>{' '}
-                        per completed block.
-                    </p>
-                </div>
+            <div className="flex flex-1 flex-col gap-5 px-4 pt-1 pb-10 md:px-0">
+                {/* 1. Compact single-row page header */}
+                <header className="flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="eyebrow-mono text-muted-foreground">Focus · +{hub.xp.study_session} XP</p>
+                        <h1 className="mt-0.5 truncate text-2xl leading-[1.12] font-bold tracking-[-0.03em] sm:text-[32px]">Study sessions</h1>
+                    </div>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="h-9 shrink-0 rounded-full px-3.5 text-xs sm:px-4"
+                        onClick={() => setPlanModalOpen(true)}
+                    >
+                        <Plus className="size-3.5" />
+                        Plan block
+                    </Button>
+                </header>
 
-                {activeTimer && <FocusTimerCard timer={activeTimer} onUpdate={setActiveTimer} />}
-
-                {suggestions.length > 0 && (
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Zap className="text-primary size-4" />
-                                Recommended Next Study Blocks
-                            </CardTitle>
-                            <CardDescription>
-                                Adapted automatically from your upcoming deadlines, weak quiz areas, and weekly subject goals.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid gap-3 md:grid-cols-3">
-                                {suggestions.map((suggestion) => (
-                                    <div key={suggestion.key} className="surface-tile flex flex-col justify-between gap-3 rounded-2xl border p-4">
-                                        <div className="space-y-1.5">
-                                            <div className="flex items-center justify-between gap-2">
-                                                {suggestion.subject_name ? (
-                                                    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-                                                        {suggestion.subject_color && (
-                                                            <span
-                                                                className="size-2 rounded-full"
-                                                                style={{ backgroundColor: suggestion.subject_color }}
-                                                            />
-                                                        )}
-                                                        {suggestion.subject_name}
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-muted-foreground text-xs">General Study</span>
-                                                )}
-                                                <Badge variant="secondary" className="text-xs">
-                                                    {formatDuration(suggestion.duration_minutes)}
-                                                </Badge>
-                                            </div>
-                                            <p className="text-sm font-semibold">{suggestion.title}</p>
-                                            <p className="text-muted-foreground text-xs">{suggestion.reason}</p>
+                {/* 2. Hero Focus Stage — either Live Timer OR 1-tap Motivating Focus Launcher */}
+                {activeTimer ? (
+                    <FocusTimerCard timer={activeTimer} onUpdate={setActiveTimer} />
+                ) : (
+                    <section ref={launcherRef} aria-label="Focus launcher" className="hero-material overflow-hidden rounded-[24px]">
+                        <div className="p-5 sm:px-6 sm:py-5">
+                            {nextPlanned ? (
+                                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                                    <div className="min-w-0 space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="eyebrow-mono opacity-75">
+                                                {isPastDue(nextPlanned) ? 'Ready to catch up' : 'Up next'}
+                                            </span>
+                                            {nextPlanned.subject && (
+                                                <span
+                                                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                    style={{
+                                                        backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 12%, transparent)',
+                                                    }}
+                                                >
+                                                    <span
+                                                        className="size-1.5 rounded-full"
+                                                        style={{
+                                                            backgroundColor: harmonizeSubjectColor(
+                                                                nextPlanned.subject.color,
+                                                                theme.seed,
+                                                                isDark,
+                                                                theme.harmonize,
+                                                            ).color,
+                                                        }}
+                                                    />
+                                                    {nextPlanned.subject.name}
+                                                </span>
+                                            )}
                                         </div>
-
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="secondary"
-                                            className="w-full text-xs"
-                                            onClick={() => scheduleSuggestion(suggestion)}
-                                        >
-                                            <Plus className="mr-1.5 size-3.5" />
-                                            Add to Today
-                                        </Button>
+                                        <h2 className="text-xl leading-snug font-bold tracking-[-0.025em] sm:text-2xl">{nextPlanned.title}</h2>
+                                        <p className="inline-flex items-center gap-1.5 text-xs opacity-80 tabular-num">
+                                            <CalendarClock className="size-3.5" />
+                                            {formatScheduledAt(nextPlanned.scheduled_at)} · {formatDuration(nextPlanned.duration_minutes)}
+                                        </p>
                                     </div>
-                                ))}
+
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStartFocus(nextPlanned)}
+                                            className="pressable inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold"
+                                            style={{
+                                                backgroundColor: 'var(--md-on-primary-container)',
+                                                color: 'var(--md-primary-container)',
+                                            }}
+                                        >
+                                            <Play className="size-4 fill-current" />
+                                            Start {formatDuration(nextPlanned.duration_minutes)}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStatusChange(nextPlanned, 'completed')}
+                                            className="pressable inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                                            style={{
+                                                backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 13%, transparent)',
+                                            }}
+                                        >
+                                            <CheckCircle2 className="size-4" />
+                                            Done
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : heroSuggestion ? (
+                                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                                    <div className="min-w-0 space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="eyebrow-mono opacity-75">Ready when you are</span>
+                                            {heroSuggestion.subject_name && (
+                                                <span
+                                                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                    style={{
+                                                        backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 12%, transparent)',
+                                                    }}
+                                                >
+                                                    {heroSuggestion.subject_color && (
+                                                        <span
+                                                            className="size-1.5 rounded-full"
+                                                            style={{
+                                                                backgroundColor: harmonizeSubjectColor(
+                                                                    heroSuggestion.subject_color,
+                                                                    theme.seed,
+                                                                    isDark,
+                                                                    theme.harmonize,
+                                                                ).color,
+                                                            }}
+                                                        />
+                                                    )}
+                                                    {heroSuggestion.subject_name}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <h2 className="text-xl leading-snug font-bold tracking-[-0.025em] sm:text-2xl">{heroSuggestion.title}</h2>
+                                        <p className="text-xs opacity-80">
+                                            {formatDuration(heroSuggestion.duration_minutes)} deep focus · +{hub.xp.study_session} XP on completion
+                                        </p>
+                                    </div>
+
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => scheduleSuggestion(heroSuggestion, true)}
+                                            className="pressable inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-semibold"
+                                            style={{
+                                                backgroundColor: 'var(--md-on-primary-container)',
+                                                color: 'var(--md-primary-container)',
+                                            }}
+                                        >
+                                            <Play className="size-4 fill-current" />
+                                            Start {formatDuration(heroSuggestion.duration_minutes)}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => scheduleSuggestion(heroSuggestion, false)}
+                                            className="pressable inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                                            style={{
+                                                backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 13%, transparent)',
+                                            }}
+                                        >
+                                            <Plus className="size-3.5" />
+                                            Queue
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                                    <div className="space-y-2.5">
+                                        <span className="eyebrow-mono opacity-75">Quick focus</span>
+                                        <h2 className="text-xl leading-snug font-bold tracking-[-0.025em] sm:text-2xl">
+                                            Pick a block and dive in
+                                        </h2>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {durationPresets.slice(0, 4).map((preset) => {
+                                                const active = quickDuration === preset;
+                                                return (
+                                                    <button
+                                                        key={preset}
+                                                        type="button"
+                                                        onClick={() => setQuickDuration(preset)}
+                                                        className="pressable rounded-full px-3 py-1 text-xs font-semibold tabular-num"
+                                                        style={{
+                                                            backgroundColor: active
+                                                                ? 'var(--md-on-primary-container)'
+                                                                : 'color-mix(in srgb, var(--md-on-primary-container) 13%, transparent)',
+                                                            color: active ? 'var(--md-primary-container)' : 'inherit',
+                                                        }}
+                                                    >
+                                                        {formatDuration(preset)}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => startQuickFocus(quickDuration)}
+                                        className="pressable inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold"
+                                        style={{
+                                            backgroundColor: 'var(--md-on-primary-container)',
+                                            color: 'var(--md-primary-container)',
+                                        }}
+                                    >
+                                        <Play className="size-4 fill-current" />
+                                        Start {formatDuration(quickDuration)}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Hairline-divided Focus Momentum Footer */}
+                        <div
+                            className="grid grid-cols-3 border-t text-xs"
+                            style={{
+                                borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 14%, transparent)',
+                                backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 5%, transparent)',
+                            }}
+                        >
+                            <div className="px-4 py-3 sm:px-6">
+                                <p className="eyebrow-mono opacity-70">Focused</p>
+                                <p className="tabular-num mt-0.5 text-sm font-bold sm:text-base">{formatDuration(totalFocusedMinutes)}</p>
                             </div>
-                        </CardContent>
-                    </Card>
+                            <div
+                                className="border-l px-4 py-3 sm:px-6"
+                                style={{ borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 14%, transparent)' }}
+                            >
+                                <p className="eyebrow-mono opacity-70">Completed</p>
+                                <p className="tabular-num mt-0.5 text-sm font-bold sm:text-base">{pluralize(completedSessions.length, 'block')}</p>
+                            </div>
+                            <div
+                                className="border-l px-4 py-3 sm:px-6"
+                                style={{ borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 14%, transparent)' }}
+                            >
+                                <p className="eyebrow-mono opacity-70">Queued</p>
+                                <p className="tabular-num mt-0.5 text-sm font-bold sm:text-base">
+                                    {totalPlannedMinutes > 0 ? formatDuration(totalPlannedMinutes) : 'None'}
+                                </p>
+                            </div>
+                        </div>
+                    </section>
                 )}
 
-                <div className="grid items-start gap-5 lg:grid-cols-12">
-                    <Card className="lg:col-span-4">
-                        <CardHeader>
-                            <CardTitle>Schedule Study Block</CardTitle>
-                            <CardDescription>Pick a topic, tap a quick time slot, and choose how long to focus.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleCreate} className="space-y-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="session-title">What will you study?</Label>
-                                    <Input
-                                        id="session-title"
-                                        value={createForm.data.title}
-                                        onChange={(e) => createForm.setData('title', e.target.value)}
-                                        placeholder="e.g., Review Chapter 3 flashcards"
-                                        maxLength={160}
-                                        required
-                                    />
-                                    <InputError message={createForm.errors.title} />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="session-subject">Subject</Label>
-                                    <Select
-                                        value={createForm.data.subject_id || 'none'}
-                                        onValueChange={(v) => createForm.setData('subject_id', v === 'none' ? '' : v)}
-                                    >
-                                        <SelectTrigger id="session-subject">
-                                            <SelectValue placeholder="No subject" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="none">No subject</SelectItem>
-                                            {subjects.map((subject) => (
-                                                <SelectItem key={subject.id} value={String(subject.id)}>
-                                                    {subject.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <InputError message={createForm.errors.subject_id} />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="session-scheduled-at">When</Label>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 px-2 text-xs"
-                                            onClick={() => createForm.setData('scheduled_at', defaultLocalDateTimeInput())}
+                {/* 3. Main Content Grid: Clean Timeline/Log + Compact Quick-Start Ideas */}
+                <div className={cn('grid items-start gap-5', secondarySuggestions.length > 0 && 'lg:grid-cols-12')}>
+                    {/* Secondary Quick-Start Suggestions — lightweight rows directly on canvas (no card-in-card!) */}
+                    {secondarySuggestions.length > 0 && (
+                        <section aria-label="More focus ideas" className="space-y-2.5 lg:order-2 lg:col-span-5">
+                            <div className="flex items-center justify-between px-0.5">
+                                <h2 className="eyebrow-mono text-muted-foreground">More focus ideas</h2>
+                                <span className="text-muted-foreground/75 tabular-num text-xs">{secondarySuggestions.length}</span>
+                            </div>
+                            <ul className="space-y-2">
+                                {secondarySuggestions.map((suggestion) => {
+                                    const tone = suggestion.subject_color
+                                        ? harmonizeSubjectColor(suggestion.subject_color, theme.seed, isDark, theme.harmonize)
+                                        : null;
+                                    return (
+                                        <li
+                                            key={suggestion.key}
+                                            className="bg-card flex items-center gap-3 rounded-2xl border border-border/60 p-3.5"
                                         >
-                                            In 1 hour
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 px-2 text-xs"
-                                            onClick={() => createForm.setData('scheduled_at', tonightDateTimeInput())}
-                                        >
-                                            Tonight 7 PM
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            className="h-7 px-2 text-xs"
-                                            onClick={() => createForm.setData('scheduled_at', tomorrowMorningInput())}
-                                        >
-                                            Tomorrow 9 AM
-                                        </Button>
-                                    </div>
-                                    <Input
-                                        id="session-scheduled-at"
-                                        type="datetime-local"
-                                        value={createForm.data.scheduled_at}
-                                        onChange={(e) => createForm.setData('scheduled_at', e.target.value)}
-                                        required
-                                    />
-                                    <InputError message={createForm.errors.scheduled_at} />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label htmlFor="session-duration">Focus Length (Minutes)</Label>
-                                        <span className="text-muted-foreground text-xs">
-                                            {minMinutes}–{maxMinutes} min
-                                        </span>
-                                    </div>
-                                    <Input
-                                        id="session-duration"
-                                        type="number"
-                                        min={minMinutes}
-                                        max={maxMinutes}
-                                        step={5}
-                                        value={createForm.data.duration_minutes}
-                                        onChange={(e) => createForm.setData('duration_minutes', e.target.value)}
-                                        required
-                                    />
-                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                        {durationPresets.map((preset) => (
-                                            <Button
-                                                key={preset}
+                                            <button
                                                 type="button"
-                                                size="sm"
-                                                variant={Number(createForm.data.duration_minutes) === preset ? 'secondary' : 'outline'}
-                                                className="h-7 px-2.5 text-xs"
-                                                onClick={() => createForm.setData('duration_minutes', String(preset))}
+                                                onClick={() => scheduleSuggestion(suggestion, true)}
+                                                aria-label={`Start ${suggestion.title}`}
+                                                className="pressable flex size-9 shrink-0 items-center justify-center rounded-full"
+                                                style={{
+                                                    backgroundColor: tone ? tone.container : 'var(--md-primary-container)',
+                                                    color: tone ? tone.onContainer : 'var(--md-on-primary-container)',
+                                                }}
                                             >
-                                                {formatDuration(preset)}
+                                                <Play className="ml-0.5 size-3.5 fill-current" />
+                                            </button>
+
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm leading-snug font-semibold">{suggestion.title}</p>
+                                                <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
+                                                    {suggestion.subject_name && (
+                                                        <>
+                                                            {tone && (
+                                                                <span
+                                                                    className="size-1.5 shrink-0 rounded-full"
+                                                                    style={{ backgroundColor: tone.color }}
+                                                                />
+                                                            )}
+                                                            <span className="truncate">{suggestion.subject_name}</span>
+                                                            <span className="opacity-45">·</span>
+                                                        </>
+                                                    )}
+                                                    <span className="tabular-num shrink-0 font-medium">
+                                                        {formatDuration(suggestion.duration_minutes)}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="secondary"
+                                                className="size-8 shrink-0 rounded-full"
+                                                onClick={() => scheduleSuggestion(suggestion, false)}
+                                                aria-label={`Queue ${suggestion.title} for today`}
+                                                title="Queue for today"
+                                            >
+                                                <Plus className="size-4" />
                                             </Button>
-                                        ))}
-                                    </div>
-                                    <InputError message={createForm.errors.duration_minutes} />
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                    )}
+
+                    {/* Schedule & History Card */}
+                    <Card className={cn('min-w-0', secondarySuggestions.length > 0 && 'lg:order-1 lg:col-span-7')}>
+                        <CardHeader className="space-y-3 pb-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                <div>
+                                    <p className="eyebrow-mono text-muted-foreground">Timeline</p>
+                                    <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">
+                                        {activeTab === 'planned' ? 'Scheduled blocks' : 'Focus log'}
+                                    </CardTitle>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <Label htmlFor="session-notes">First Step / Goal (Optional)</Label>
-                                    <textarea
-                                        id="session-notes"
-                                        rows={2}
-                                        maxLength={2000}
-                                        className={TEXTAREA_CLASS}
-                                        value={createForm.data.notes}
-                                        onChange={(e) => createForm.setData('notes', e.target.value)}
-                                        placeholder="e.g., Open notes and answer 5 practice problems..."
-                                    />
-                                    <InputError message={createForm.errors.notes} />
-                                </div>
-
-                                <Button type="submit" disabled={createForm.processing} className="w-full">
-                                    <Plus className="mr-2 size-4" />
-                                    Schedule Study Block
-                                </Button>
-                            </form>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="lg:col-span-8">
-                        <CardHeader className="space-y-4">
-                            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                                <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Study plan views">
-                                    <Button
+                                <div className="surface-track inline-flex gap-1 rounded-full p-1" role="tablist" aria-label="Study session views">
+                                    <button
                                         type="button"
                                         role="tab"
                                         aria-selected={activeTab === 'planned'}
-                                        size="sm"
-                                        variant={activeTab === 'planned' ? 'default' : 'outline'}
                                         onClick={() => setActiveTab('planned')}
+                                        className={cn(
+                                            'pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold',
+                                            activeTab === 'planned'
+                                                ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
                                     >
-                                        Planned Schedule ({plannedSessions.length})
-                                    </Button>
-                                    <Button
+                                        Planned
+                                        <span className="tabular-num opacity-75">{plannedSessions.length}</span>
+                                    </button>
+                                    <button
                                         type="button"
                                         role="tab"
                                         aria-selected={activeTab === 'history'}
-                                        size="sm"
-                                        variant={activeTab === 'history' ? 'default' : 'outline'}
                                         onClick={() => setActiveTab('history')}
+                                        className={cn(
+                                            'pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold',
+                                            activeTab === 'history'
+                                                ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
                                     >
-                                        Completed &amp; Skipped ({historySessions.length})
-                                    </Button>
+                                        History
+                                        <span className="tabular-num opacity-75">{historySessions.length}</span>
+                                    </button>
                                 </div>
-
-                                {hasActiveFilters && (
-                                    <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                                        <X className="mr-1.5 size-3.5" />
-                                        Clear filters
-                                    </Button>
-                                )}
                             </div>
 
-                            <div className="grid gap-2.5 sm:grid-cols-2">
-                                <SearchInput
-                                    value={searchInput}
-                                    onValueChange={handleSearchChange}
-                                    placeholder="Search study topic…"
-                                    aria-label="Search study sessions"
-                                />
+                            {showSearchBar && (
+                                <>
+                                    <div className="flex items-center gap-2">
+                                        <SearchInput
+                                            value={searchInput}
+                                            onValueChange={handleSearchChange}
+                                            placeholder="Search sessions…"
+                                            aria-label="Search study sessions"
+                                            className="h-9 flex-1"
+                                        />
 
-                                <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
-                                    <SelectTrigger aria-label="Filter by subject">
-                                        <SelectValue placeholder="All Subjects" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All Subjects</SelectItem>
-                                        {subjects.map((subject) => (
-                                            <SelectItem key={subject.id} value={String(subject.id)}>
-                                                {subject.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFiltersOpen((prev) => !prev)}
+                                            className={cn(
+                                                'pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold',
+                                                filtersOpen || activeFilterCount > 0
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'surface-tile text-muted-foreground hover:text-foreground',
+                                            )}
+                                            aria-expanded={filtersOpen}
+                                        >
+                                            <SlidersHorizontal className="size-3.5" />
+                                            Filter
+                                            {activeFilterCount > 0 && (
+                                                <span className="bg-primary text-primary-foreground tabular-num inline-flex size-4 items-center justify-center rounded-full text-[10px]">
+                                                    {activeFilterCount}
+                                                </span>
+                                            )}
+                                        </button>
+                                    </div>
+
+                                    <CollapsibleReveal open={filtersOpen}>
+                                        <div className="flex items-center gap-2">
+                                            <Select
+                                                value={filters.subject_id || 'all'}
+                                                onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}
+                                            >
+                                                <SelectTrigger aria-label="Filter by subject" className="h-9 flex-1 rounded-full text-xs">
+                                                    <SelectValue placeholder="All subjects" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="all">All subjects</SelectItem>
+                                                    {subjects.map((subject) => (
+                                                        <SelectItem key={subject.id} value={String(subject.id)}>
+                                                            {subject.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            {hasActiveFilters && (
+                                                <Button type="button" variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-3 text-xs" onClick={clearFilters}>
+                                                    <X className="size-3.5" />
+                                                    Reset
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </CollapsibleReveal>
+                                </>
+                            )}
                         </CardHeader>
 
                         <CardContent>
                             {activeTab === 'planned' ? (
                                 plannedGroups.length === 0 ? (
-                                    <p className="text-muted-foreground py-10 text-center text-sm">
-                                        {hasActiveFilters
-                                            ? 'No planned sessions match your filter.'
-                                            : `No study blocks scheduled yet. Tap "Add to Today" on a recommendation above or schedule one on the left for +${hub.xp.study_session} XP!`}
-                                    </p>
+                                    <div className="flex flex-col items-center justify-between gap-3 py-6 text-center sm:flex-row sm:text-left">
+                                        <p className="text-muted-foreground text-sm">
+                                            {hasActiveFilters
+                                                ? 'No planned blocks match your filter.'
+                                                : 'Nothing queued later — start right from the hero above or plan a future block.'}
+                                        </p>
+                                        {!hasActiveFilters && (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="secondary"
+                                                className="shrink-0 rounded-full text-xs"
+                                                onClick={() => setPlanModalOpen(true)}
+                                            >
+                                                <Plus className="size-3.5" />
+                                                Plan block
+                                            </Button>
+                                        )}
+                                    </div>
                                 ) : (
-                                    <div className="space-y-6">
+                                    <div className="space-y-5">
                                         {plannedGroups.map((group) => (
-                                            <section key={group.key} className="space-y-2.5">
-                                                <div>
-                                                    <h3 className="text-sm font-semibold tracking-tight">
-                                                        {group.label} ({group.items.length})
-                                                    </h3>
-                                                    <p className="text-muted-foreground text-xs">{group.description}</p>
+                                            <section key={group.key} className="space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <h3 className="eyebrow-mono text-muted-foreground">{group.label}</h3>
+                                                    <span className="surface-tile text-muted-foreground tabular-num rounded-full px-2 py-0.5 text-[10px] leading-none font-semibold">
+                                                        {group.items.length}
+                                                    </span>
                                                 </div>
-                                                <ul className="space-y-2.5">{group.items.map(renderSessionCard)}</ul>
+                                                <ul className="space-y-2">{group.items.map(renderSessionRow)}</ul>
                                             </section>
                                         ))}
                                     </div>
                                 )
                             ) : historySessions.length === 0 ? (
-                                <p className="text-muted-foreground py-10 text-center text-sm">
-                                    No completed or skipped study blocks yet. Start a focus session to log your first one!
+                                <p className="text-muted-foreground py-8 text-center text-sm">
+                                    No completed blocks yet. Finish your first focus timer to log it here for +{hub.xp.study_session} XP.
                                 </p>
                             ) : (
-                                <ul className="space-y-2.5">{historySessions.map(renderSessionCard)}</ul>
+                                <ul className="space-y-2">{historySessions.map(renderSessionRow)}</ul>
                             )}
                         </CardContent>
                     </Card>
                 </div>
             </div>
 
-            <Dialog open={editingSession !== null} onOpenChange={(open) => !open && setEditingSession(null)}>
-                <DialogContent className="sm:max-w-lg">
+            {/* Plan Study Block Modal */}
+            <Dialog open={planModalOpen} onOpenChange={setPlanModalOpen}>
+                <DialogContent className="max-h-[88dvh] overflow-y-auto overscroll-contain sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Edit Study Session</DialogTitle>
+                        <DialogTitle>Plan study block</DialogTitle>
+                        <DialogDescription>Pick a topic, tap a quick time slot, and choose how long to focus.</DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleCreate} className="space-y-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="session-title">What will you study?</Label>
+                            <Input
+                                id="session-title"
+                                value={createForm.data.title}
+                                onChange={(e) => createForm.setData('title', e.target.value)}
+                                placeholder="e.g., Review Chapter 3 flashcards"
+                                maxLength={160}
+                                required
+                            />
+                            <InputError message={createForm.errors.title} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="session-subject">Subject</Label>
+                            <Select
+                                value={createForm.data.subject_id || 'none'}
+                                onValueChange={(v) => createForm.setData('subject_id', v === 'none' ? '' : v)}
+                            >
+                                <SelectTrigger id="session-subject">
+                                    <SelectValue placeholder="No subject" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="none">No subject</SelectItem>
+                                    {subjects.map((subject) => (
+                                        <SelectItem key={subject.id} value={String(subject.id)}>
+                                            {subject.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <InputError message={createForm.errors.subject_id} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="session-scheduled-at">When</Label>
+                            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                                <button
+                                    type="button"
+                                    className="surface-tile pressable shrink-0 rounded-full px-3 py-1.5 text-xs font-medium"
+                                    onClick={() => createForm.setData('scheduled_at', defaultLocalDateTimeInput())}
+                                >
+                                    In 1 hour
+                                </button>
+                                <button
+                                    type="button"
+                                    className="surface-tile pressable shrink-0 rounded-full px-3 py-1.5 text-xs font-medium"
+                                    onClick={() => createForm.setData('scheduled_at', tonightDateTimeInput())}
+                                >
+                                    Tonight 7 PM
+                                </button>
+                                <button
+                                    type="button"
+                                    className="surface-tile pressable shrink-0 rounded-full px-3 py-1.5 text-xs font-medium"
+                                    onClick={() => createForm.setData('scheduled_at', tomorrowMorningInput())}
+                                >
+                                    Tomorrow 9 AM
+                                </button>
+                            </div>
+                            <Input
+                                id="session-scheduled-at"
+                                type="datetime-local"
+                                value={createForm.data.scheduled_at}
+                                onChange={(e) => createForm.setData('scheduled_at', e.target.value)}
+                                required
+                            />
+                            <InputError message={createForm.errors.scheduled_at} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="session-duration">Focus length</Label>
+                                <span className="text-muted-foreground tabular-num text-xs">
+                                    {minMinutes}–{maxMinutes} min
+                                </span>
+                            </div>
+                            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                                {durationPresets.map((preset) => {
+                                    const active = Number(createForm.data.duration_minutes) === preset;
+                                    return (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            onClick={() => createForm.setData('duration_minutes', String(preset))}
+                                            className={cn(
+                                                'pressable shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold tabular-num',
+                                                active
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'surface-tile text-muted-foreground hover:text-foreground',
+                                            )}
+                                        >
+                                            {formatDuration(preset)}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <Input
+                                id="session-duration"
+                                type="number"
+                                min={minMinutes}
+                                max={maxMinutes}
+                                step={5}
+                                value={createForm.data.duration_minutes}
+                                onChange={(e) => createForm.setData('duration_minutes', e.target.value)}
+                                required
+                            />
+                            <InputError message={createForm.errors.duration_minutes} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="session-notes">First step / goal (optional)</Label>
+                            <textarea
+                                id="session-notes"
+                                rows={2}
+                                maxLength={2000}
+                                className={TEXTAREA_CLASS}
+                                value={createForm.data.notes}
+                                onChange={(e) => createForm.setData('notes', e.target.value)}
+                                placeholder="e.g., Open notes and answer 5 practice problems…"
+                            />
+                            <InputError message={createForm.errors.notes} />
+                        </div>
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setPlanModalOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={createForm.processing}>
+                                <Plus className="size-4" />
+                                Schedule block
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit Study Session Modal */}
+            <Dialog open={editingSession !== null} onOpenChange={(open) => !open && setEditingSession(null)}>
+                <DialogContent className="max-h-[88dvh] overflow-y-auto overscroll-contain sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Edit study session</DialogTitle>
                         <DialogDescription>Update topic, subject, schedule, duration, or status.</DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={handleUpdate} className="space-y-4">
                         <div className="space-y-2">
-                            <Label htmlFor="edit-session-title">Focus Topic</Label>
+                            <Label htmlFor="edit-session-title">Focus topic</Label>
                             <Input
                                 id="edit-session-title"
                                 value={editForm.data.title}
@@ -802,7 +1222,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                             <InputError message={editForm.errors.title} />
                         </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="edit-session-subject">Subject</Label>
                                 <Select
@@ -840,9 +1260,9 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                             </div>
                         </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
-                                <Label htmlFor="edit-session-scheduled-at">Scheduled Date &amp; Time</Label>
+                                <Label htmlFor="edit-session-scheduled-at">Scheduled date &amp; time</Label>
                                 <Input
                                     id="edit-session-scheduled-at"
                                     type="datetime-local"
@@ -854,7 +1274,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                             </div>
 
                             <div className="space-y-2">
-                                <Label htmlFor="edit-session-duration">Duration (Minutes)</Label>
+                                <Label htmlFor="edit-session-duration">Duration (minutes)</Label>
                                 <Input
                                     id="edit-session-duration"
                                     type="number"
@@ -870,7 +1290,7 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="edit-session-notes">Session Goals (Optional)</Label>
+                            <Label htmlFor="edit-session-notes">Session goals (optional)</Label>
                             <textarea
                                 id="edit-session-notes"
                                 rows={3}
@@ -882,13 +1302,26 @@ export default function StudySessionsIndex({ studySessions, subjects, suggestion
                             <InputError message={editForm.errors.notes} />
                         </div>
 
-                        <DialogFooter className="gap-2 sm:gap-0">
-                            <Button type="button" variant="outline" onClick={() => setEditingSession(null)}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={editForm.processing}>
-                                Save Changes
-                            </Button>
+                        <DialogFooter className="gap-2 sm:justify-between">
+                            {editingSession && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="text-destructive hover:text-destructive justify-start px-2.5 sm:mr-auto"
+                                    onClick={() => handleDelete(editingSession)}
+                                >
+                                    <Trash2 className="size-4" />
+                                    Delete
+                                </Button>
+                            )}
+                            <div className="flex items-center justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setEditingSession(null)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={editForm.processing}>
+                                    Save changes
+                                </Button>
+                            </div>
                         </DialogFooter>
                     </form>
                 </DialogContent>

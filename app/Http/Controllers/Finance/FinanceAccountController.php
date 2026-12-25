@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Enums\FinanceType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Finance\StoreFinanceAccountRequest;
 use App\Http\Requests\Finance\SyncFinanceAccountBalanceRequest;
@@ -21,16 +22,31 @@ class FinanceAccountController extends Controller
         $balanceCents = isset($data['balance']) && $data['balance'] !== ''
             ? FinanceTransaction::toCents($data['balance'])
             : 0;
+        $name = trim($data['name']);
 
-        $request->user()->financeAccounts()->create([
-            'name' => trim($data['name']),
-            'kind' => $data['kind'],
-            'color' => $data['color'],
-            'initial_balance_cents' => $balanceCents,
-            'synced_at' => now(),
-        ]);
+        DB::transaction(function () use ($request, $data, $name, $balanceCents): void {
+            $account = $request->user()->financeAccounts()->create([
+                'name' => $name,
+                'kind' => $data['kind'],
+                'color' => $data['color'],
+                'initial_balance_cents' => 0,
+                'synced_at' => now(),
+            ]);
 
-        return back()->with('success', "Wallet \"{$data['name']}\" added.");
+            if ($balanceCents !== 0) {
+                $request->user()->financeTransactions()->create([
+                    'finance_account_id' => $account->id,
+                    'finance_category_id' => null,
+                    'transfer_account_id' => null,
+                    'type' => $balanceCents > 0 ? FinanceType::Income->value : FinanceType::Expense->value,
+                    'amount_cents' => abs($balanceCents),
+                    'description' => "Starting balance ({$name})",
+                    'occurred_on' => now()->toDateString(),
+                ]);
+            }
+        });
+
+        return back()->with('success', "Wallet \"{$name}\" added.");
     }
 
     public function update(UpdateFinanceAccountRequest $request, FinanceAccount $account): RedirectResponse
@@ -50,13 +66,24 @@ class FinanceAccountController extends Controller
     {
         $targetCents = FinanceTransaction::toCents($request->validated()['balance']);
 
-        DB::transaction(function () use ($account, $targetCents): void {
+        DB::transaction(function () use ($request, $account, $targetCents): void {
             $locked = FinanceAccount::query()->lockForUpdate()->findOrFail($account->id);
             $currentLiveCents = $locked->computeLiveBalanceCents();
             $delta = $targetCents - $currentLiveCents;
 
+            if ($delta !== 0) {
+                $request->user()->financeTransactions()->create([
+                    'finance_account_id' => $locked->id,
+                    'finance_category_id' => null,
+                    'transfer_account_id' => null,
+                    'type' => $delta > 0 ? FinanceType::Income->value : FinanceType::Expense->value,
+                    'amount_cents' => abs($delta),
+                    'description' => "Balance update ({$locked->name})",
+                    'occurred_on' => now()->toDateString(),
+                ]);
+            }
+
             $locked->update([
-                'initial_balance_cents' => $locked->initial_balance_cents + $delta,
                 'synced_at' => now(),
             ]);
         });

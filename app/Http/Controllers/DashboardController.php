@@ -87,7 +87,12 @@ class DashboardController extends Controller
             ->where('type', FinanceType::Expense->value)
             ->whereNotNull('monthly_budget_cents')
             ->withSum([
-                'transactions as month_total_cents' => fn ($q) => $q->whereBetween('occurred_on', [$monthStart, $monthEnd]),
+                'transactions as month_total_cents' => function ($q) use ($monthStart, $monthEnd, $accountsCount): void {
+                    $q->whereBetween('occurred_on', [$monthStart, $monthEnd]);
+                    if ($accountsCount > 0) {
+                        $q->whereNotNull('finance_account_id');
+                    }
+                },
             ], 'amount_cents')
             ->get();
 

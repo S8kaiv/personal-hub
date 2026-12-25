@@ -69,40 +69,40 @@
     }
 }
 
-/* Default fallback values (Meadow · tonal-spot) before JS hydrates Material Color Utilities */
+/* Default fallback values (Strawberry Jam · tonal-spot) before JS hydrates Material Color Utilities */
 :root {
-    --md-primary: #476728;
+    --md-primary: #8f4a51;
     --md-on-primary: #ffffff;
-    --md-primary-container: #c7efa0;
-    --md-on-primary-container: #304f12;
-    --md-secondary: #56624b;
+    --md-primary-container: #ffdadb;
+    --md-on-primary-container: #72333a;
+    --md-secondary: #765658;
     --md-on-secondary: #ffffff;
-    --md-secondary-container: #dae7c9;
-    --md-on-secondary-container: #3f4a34;
-    --md-tertiary: #386665;
+    --md-secondary-container: #ffdadb;
+    --md-on-secondary-container: #5c3f41;
+    --md-tertiary: #775930;
     --md-on-tertiary: #ffffff;
-    --md-tertiary-container: #bbecea;
-    --md-on-tertiary-container: #1e4e4d;
+    --md-tertiary-container: #ffddb4;
+    --md-on-tertiary-container: #5d421b;
     --md-error: #ba1a1a;
     --md-on-error: #ffffff;
     --md-error-container: #ffdad6;
     --md-on-error-container: #93000a;
-    --md-surface: #f9faef;
+    --md-surface: #fff8f7;
     --md-surface-container-lowest: #ffffff;
-    --md-surface-container-low: #f3f4e9;
-    --md-surface-container: #edefe3;
-    --md-surface-container-high: #e8e9de;
-    --md-surface-container-highest: #e2e3d8;
-    --md-on-surface: #1a1c16;
-    --md-on-surface-variant: #44483d;
-    --md-outline: #74796c;
-    --md-outline-variant: #c4c8ba;
-    --md-inverse-surface: #2e312a;
-    --md-inverse-on-surface: #f0f2e6;
-    --md-primary-fixed: #c7efa0;
-    --md-primary-fixed-dim: #acd286;
-    --md-on-primary-fixed: #0f2000;
-    --md-tertiary-fixed-dim: #a0cfce;
+    --md-surface-container-low: #fff0f0;
+    --md-surface-container: #fceaea;
+    --md-surface-container-high: #f6e4e4;
+    --md-surface-container-highest: #f0dedf;
+    --md-on-surface: #22191a;
+    --md-on-surface-variant: #524344;
+    --md-outline: #857373;
+    --md-outline-variant: #d7c1c2;
+    --md-inverse-surface: #382e2e;
+    --md-inverse-on-surface: #ffeded;
+    --md-primary-fixed: #ffdadb;
+    --md-primary-fixed-dim: #ffb2b8;
+    --md-on-primary-fixed: #3b0711;
+    --md-tertiary-fixed-dim: #e8c08e;
 
     --md-canvas: var(--md-surface-container);
     --md-side: var(--md-surface-container-low);
@@ -114,20 +114,20 @@
     --md-acc: var(--md-primary-fixed-dim);
     --md-on-acc: var(--md-on-primary-fixed);
 
-    --hero-a: #e3ffca;
-    --hero-b: #c7efa0;
-    --hero-c: #b1d88a;
-    --hero-d: #9bcac9;
+    --hero-a: #fff0f0;
+    --hero-b: #ffdadb;
+    --hero-c: #ffbabf;
+    --hero-d: #e2ba89;
 
-    --c-warn: #8f4d00;
+    --c-warn: #a83725;
     --on-c-warn: #ffffff;
-    --c-warn-ctr: #ffdcc2;
-    --on-c-warn-ctr: #2e1500;
-    --c-warn-dim: #ffb77c;
-    --c-ok: #1f6b35;
+    --c-warn-ctr: #ffdad4;
+    --on-c-warn-ctr: #3f0300;
+    --c-warn-dim: #ffb4a6;
+    --c-ok: #3a6a00;
     --on-c-ok: #ffffff;
-    --c-ok-ctr: #a6f4b4;
-    --on-c-ok-ctr: #00210a;
+    --c-ok-ctr: #a9f85e;
+    --on-c-ok-ctr: #0e2000;
 
     --background: var(--md-canvas);
     --foreground: var(--md-on-surface);
@@ -170,34 +170,38 @@
 }
 
 .dark {
-    --md-primary: #acd286;
-    --md-on-primary: #1a3700;
-    --md-primary-container: #304f12;
-    --md-on-primary-container: #c7efa0;
-    --md-secondary: #becbae;
-    --md-on-secondary: #29341f;
-    --md-secondary-container: #3f4a34;
-    --md-on-secondary-container: #dae7c9;
-    --md-tertiary: #a0cfce;
-    --md-on-tertiary: #003737;
-    --md-tertiary-container: #1e4e4d;
-    --md-on-tertiary-container: #bbecea;
+    --md-primary: #ffb2b8;
+    --md-on-primary: #561d25;
+    --md-primary-container: #72333a;
+    --md-on-primary-container: #ffdadb;
+    --md-secondary: #e6bdbf;
+    --md-on-secondary: #44292b;
+    --md-secondary-container: #5c3f41;
+    --md-on-secondary-container: #ffdadb;
+    --md-tertiary: #e8c08e;
+    --md-on-tertiary: #432c06;
+    --md-tertiary-container: #5d421b;
+    --md-on-tertiary-container: #ffddb4;
     --md-error: #ffb4ab;
     --md-on-error: #690005;
     --md-error-container: #93000a;
     --md-on-error-container: #ffdad6;
-    --md-surface: #11140e;
-    --md-surface-container-lowest: #0c0f09;
-    --md-surface-container-low: #1a1c16;
-    --md-surface-container: #1e201a;
-    --md-surface-container-high: #282b24;
-    --md-surface-container-highest: #33362f;
-    --md-on-surface: #e2e3d8;
-    --md-on-surface-variant: #c4c8ba;
-    --md-outline: #8e9285;
-    --md-outline-variant: #44483d;
-    --md-inverse-surface: #e2e3d8;
-    --md-inverse-on-surface: #2e312a;
+    --md-surface: #1a1112;
+    --md-surface-container-lowest: #140c0d;
+    --md-surface-container-low: #22191a;
+    --md-surface-container: #271d1e;
+    --md-surface-container-high: #312828;
+    --md-surface-container-highest: #3d3233;
+    --md-on-surface: #f0dedf;
+    --md-on-surface-variant: #d7c1c2;
+    --md-outline: #9f8c8d;
+    --md-outline-variant: #524344;
+    --md-inverse-surface: #f0dedf;
+    --md-inverse-on-surface: #382e2e;
+    --md-primary-fixed: #ffdadb;
+    --md-primary-fixed-dim: #ffb2b8;
+    --md-on-primary-fixed: #3b0711;
+    --md-tertiary-fixed-dim: #e8c08e;
 
     --md-canvas: var(--md-surface);
     --md-side: var(--md-surface-container-low);
@@ -209,20 +213,92 @@
     --md-acc: var(--md-primary);
     --md-on-acc: var(--md-on-primary);
 
-    --hero-a: #3b5d1c;
-    --hero-b: #304f12;
-    --hero-c: #25400a;
-    --hero-d: #163d3d;
+    --hero-a: #834047;
+    --hero-b: #72333a;
+    --hero-c: #61252d;
+    --hero-d: #4d340e;
 
-    --c-warn: #ffb77c;
-    --on-c-warn: #4c2700;
-    --c-warn-ctr: #6c3a00;
-    --on-c-warn-ctr: #ffdcc2;
-    --c-warn-dim: #ffb77c;
-    --c-ok: #8bd799;
-    --on-c-ok: #003915;
-    --c-ok-ctr: #005321;
-    --on-c-ok-ctr: #a6f4b4;
+    --c-warn: #ffb4a6;
+    --on-c-warn: #660700;
+    --c-warn-ctr: #872010;
+    --on-c-warn-ctr: #ffdad4;
+    --c-warn-dim: #ffb4a6;
+    --c-ok: #8edb44;
+    --on-c-ok: #1b3700;
+    --c-ok-ctr: #2a5000;
+    --on-c-ok-ctr: #a9f85e;
+}
+
+/* Fixed Jam palette for brand-owned surfaces (welcome, auth): ignores the user's seed */
+.brand-scope {
+    --background: #fbf3e4;
+    --foreground: #3a2316;
+    --card: #fff6e6;
+    --card-foreground: #3a2316;
+    --popover: #fff6e6;
+    --popover-foreground: #3a2316;
+    --primary: #b33f53;
+    --primary-foreground: #ffffff;
+    --secondary: #f8e2d2;
+    --secondary-foreground: #3a2316;
+    --muted: #f4e8d4;
+    --muted-foreground: #6e5647;
+    --accent: #fbe0e3;
+    --accent-foreground: #4a1620;
+    --destructive: #a8372b;
+    --destructive-foreground: #ffffff;
+    --border: #e8d5bc;
+    --input: #8a6a55;
+    --ring: #b33f53;
+    --md-outline: #8a6a55;
+    --md-secondary-container: #fbe0e3;
+    --md-on-secondary-container: #4a1620;
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    color-scheme: light;
+}
+
+.dark .brand-scope {
+    --background: #1e120b;
+    --foreground: #ffebd2;
+    --card: #2a1a14;
+    --card-foreground: #ffebd2;
+    --popover: #2a1a14;
+    --popover-foreground: #ffebd2;
+    --primary: #b33f53;
+    --primary-foreground: #ffffff;
+    --secondary: #3a251c;
+    --secondary-foreground: #ffebd2;
+    --muted: #2a1a14;
+    --muted-foreground: #d8bfa5;
+    --accent: #4a2229;
+    --accent-foreground: #ffdadb;
+    --destructive: #ffb4ab;
+    --destructive-foreground: #690005;
+    --border: #4a3327;
+    --input: #a8896f;
+    --ring: #e58b96;
+    --md-outline: #a8896f;
+    --md-secondary-container: #4a2229;
+    --md-on-secondary-container: #ffdadb;
+    color-scheme: dark;
 }
 
 @layer base {
@@ -231,13 +307,17 @@
     }
 
     html {
+        background-color: var(--background);
         -webkit-tap-highlight-color: transparent;
         -webkit-text-size-adjust: 100%;
         overscroll-behavior: none;
+        overflow-x: clip;
     }
 
     body {
         @apply bg-background text-foreground;
+        overscroll-behavior: none;
+        overflow-x: clip;
         font-optical-sizing: auto;
         transition:
             background-color 280ms ease,
@@ -258,18 +338,31 @@
 
     button,
     [role='button'],
-    [role='tab'] {
+    [role='checkbox'],
+    [role='tab'],
+    nav a,
+    .pressable {
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
     }
 
-    @media (pointer: coarse) {
-        input,
-        textarea,
-        select {
-            font-size: 16px;
-        }
+    input[type='date'],
+    input[type='datetime-local'],
+    input[type='time'] {
+        min-width: 0;
+        max-width: 100%;
+        -webkit-appearance: none;
+        appearance: none;
+    }
+}
+
+/* Unlayered so Tailwind text-sm/text-xs utilities never drop inputs below 16px and trigger iOS Safari auto-zoom */
+@media (pointer: coarse) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+    textarea,
+    select {
+        font-size: max(16px, 1em);
     }
 }
 
@@ -304,6 +397,15 @@
     letter-spacing: -0.03em;
 }
 
+.no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
 /* Press & hover gating (no sticky hover on touch devices) */
 .pressable {
     transition:
@@ -331,7 +433,7 @@
 }
 
 .apple-material {
-    background-color: color-mix(in srgb, var(--md-surface-container) 78%, transparent);
+    background-color: color-mix(in srgb, var(--md-surface-container) 88%, transparent);
     backdrop-filter: blur(20px) saturate(180%);
     -webkit-backdrop-filter: blur(20px) saturate(180%);
 }

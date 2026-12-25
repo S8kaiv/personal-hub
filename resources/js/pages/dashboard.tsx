@@ -1,16 +1,13 @@
 import InputError from '@/components/input-error';
-import { SegmentedXpBar, StaggerItem, SwipeableRow } from '@/components/motion';
+import { SegmentedXpBar, SwipeableRow } from '@/components/motion';
 import { DeadlineCountdown } from '@/components/productivity/deadline-countdown';
-import { PriorityBadge } from '@/components/productivity/priority-badge';
-import { StatusBadge } from '@/components/productivity/status-badge';
-import { SubjectPill } from '@/components/productivity/subject-pill';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
-import { cn } from '@/lib/utils';
+import { harmonizeSubjectColor } from '@/lib/material-theme';
 import {
     type Assignment,
     type BreadcrumbItem,
@@ -25,12 +22,13 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowRight,
+    ArrowUp,
+    ArrowUpRight,
     BookMarked,
     BrainCircuit,
-    Calendar,
-    CalendarClock,
+    Check,
     CheckCircle2,
-    Clock,
+    ClipboardList,
     FileText,
     Flame,
     Play,
@@ -73,10 +71,10 @@ function formatDateTime(iso: string | null, emptyLabel = 'No deadline'): string 
 }
 
 function formatDueDate(ymd: string | null): string {
-    if (!ymd) return 'Anytime';
+    if (!ymd) return '';
     if (ymd === todayLocalYmd()) return 'Today';
     const date = new Date(`${ymd}T00:00:00`);
-    return Number.isNaN(date.getTime()) ? ymd : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
+    return Number.isNaN(date.getTime()) ? ymd : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
 }
 
 function formatDuration(minutes: number): string {
@@ -84,6 +82,73 @@ function formatDuration(minutes: number): string {
     const hours = Math.floor(minutes / 60);
     const remainder = minutes % 60;
     return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
+}
+
+function formatRelativeTime(iso: string): string {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
+}
+
+function activityPresentation(log: XpLogItem): {
+    label: string;
+    title: string;
+    Icon: typeof Zap;
+    tintBg: string;
+    tintColor: string;
+} {
+    const raw = log.description.trim();
+
+    switch (log.source_type) {
+        case 'task':
+            return {
+                label: 'Task',
+                title: raw.replace(/^Completed task:\s*/i, '') || raw,
+                Icon: CheckCircle2,
+                tintBg: 'color-mix(in srgb, var(--c-ok) 15%, transparent)',
+                tintColor: 'var(--c-ok)',
+            };
+        case 'assignment':
+            return {
+                label: 'Assignment',
+                title: raw.replace(/^Completed assignment:\s*/i, '') || raw,
+                Icon: ClipboardList,
+                tintBg: 'color-mix(in srgb, var(--md-primary) 16%, transparent)',
+                tintColor: 'var(--md-primary)',
+            };
+        case 'study_session':
+            return {
+                label: 'Focus',
+                title: raw.replace(/^Completed study session:\s*/i, '') || raw,
+                Icon: Timer,
+                tintBg: 'color-mix(in srgb, var(--c-warn) 16%, transparent)',
+                tintColor: 'var(--c-warn)',
+            };
+        case 'exercise':
+            return {
+                label: 'Practice',
+                title: raw.replace(/^Practiced\s+/i, (m) => m.charAt(0).toUpperCase() + m.slice(1)),
+                Icon: BrainCircuit,
+                tintBg: 'color-mix(in srgb, var(--md-tertiary) 18%, transparent)',
+                tintColor: 'var(--md-tertiary)',
+            };
+        default:
+            return {
+                label: 'Activity',
+                title: raw,
+                Icon: Zap,
+                tintBg: 'color-mix(in srgb, var(--md-primary) 15%, transparent)',
+                tintColor: 'var(--md-primary)',
+            };
+    }
 }
 
 interface PracticeSnapshot {
@@ -138,11 +203,15 @@ export default function Dashboard({
     recentXpLogs,
 }: DashboardProps) {
     const { auth, hub } = usePage<SharedData>().props;
+    const { theme, isDark } = useAppearance();
     const todayYmd = todayLocalYmd();
     const currencyCode = auth.user.currency_code ?? hub.finance.default_currency;
     const warningPct = hub.finance.budget_warning_pct;
     const firstName = auth.user.name.trim().split(/\s+/)[0] || auth.user.name;
     const nextSession = upcomingStudySessions[0] ?? null;
+    const nextSessionDotColor = nextSession?.subject
+        ? harmonizeSubjectColor(nextSession.subject.color, theme.seed, isDark, theme.harmonize).color
+        : null;
 
     const quickTaskForm = useForm({ title: '' });
 
@@ -185,580 +254,641 @@ export default function Dashboard({
         financeSnapshot.budgeted_cents > 0
             ? Math.min(100, Math.round((financeSnapshot.budget_spent_cents / financeSnapshot.budgeted_cents) * 100))
             : 0;
+    const availableCashCents = Math.max(0, financeSnapshot.total_balance_cents);
+    const hasWallets = financeSnapshot.accounts_count > 0;
+    const isOverBudget = financeSnapshot.budget_remaining_cents < 0;
+    const cappedByBalance = hasWallets && !isOverBudget && availableCashCents < financeSnapshot.budget_remaining_cents;
+    const safeToSpendCents = hasWallets
+        ? Math.min(financeSnapshot.budget_remaining_cents, availableCashCents)
+        : financeSnapshot.budget_remaining_cents;
+    const safeBarPct = isOverBudget
+        ? 100
+        : financeSnapshot.budgeted_cents > 0
+          ? Math.max(0, Math.min(100, Math.round((safeToSpendCents / financeSnapshot.budgeted_cents) * 100)))
+          : 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Today" />
-            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
-                {/* Editorial Greeting */}
-                <div className="flex flex-col justify-between gap-4 pt-1 sm:flex-row sm:items-end">
-                    <div>
-                        <p className="eyebrow-mono text-muted-foreground">{formattedTodayLabel()}</p>
-                        <h1 className="mt-1.5 text-3xl font-semibold tracking-[-0.04em] sm:text-5xl">
-                            {greetingForHour()}, <span className="text-primary font-bold">{firstName}.</span>
+            <div className="@container flex flex-1 flex-col gap-5 px-4 pt-1 pb-10 md:px-0">
+                {/* 1. Compact Header: Greeting on left, Focus button inline on right */}
+                <header className="flex items-end justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                        <p className="text-muted-foreground text-xs font-medium">{formattedTodayLabel()}</p>
+                        <h1 className="truncate text-2xl leading-[1.12] font-bold tracking-[-0.03em] sm:text-[32px]">
+                            {greetingForHour()}, <span className="text-primary">{firstName}</span>
                         </h1>
-                        <p className="text-muted-foreground mt-1.5 text-base font-medium sm:text-lg">
-                            {totalRemaining > 0 ? (
-                                <>
-                                    <span className="text-foreground font-semibold">{totalRemaining}</span>{' '}
-                                    {totalRemaining === 1 ? 'item' : 'items'} on your radar ·{' '}
-                                </>
-                            ) : (
-                                <>Your schedule is clear · </>
-                            )}
-                            <span className="text-foreground tabular-num font-semibold">{gamification.xp_needed_for_next} XP</span> to Level{' '}
-                            {gamification.level + 1}
+                        <p className="text-muted-foreground truncate text-xs sm:text-sm">
+                            {totalRemaining > 0
+                                ? `${totalRemaining} ${totalRemaining === 1 ? 'item' : 'items'} left today`
+                                : 'Your schedule is clear today'}
+                            {practiceSnapshot.pending_count > 0
+                                ? ` · ${practiceSnapshot.pending_count} ${practiceSnapshot.pending_count === 1 ? 'card' : 'cards'} ready`
+                                : ''}
                         </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button variant="secondary" size="sm" asChild>
-                            <Link href={route('study-sessions.index')}>
-                                <Play className="size-3.5" />
-                                Focus timer
-                            </Link>
-                        </Button>
-                        <Button size="sm" asChild>
-                            <Link href={route('exercises.index')}>
-                                <BrainCircuit className="size-3.5" />
-                                Practice
-                            </Link>
-                        </Button>
-                    </div>
-                </div>
+
+                    <Button asChild size="sm" className="h-9 shrink-0 px-3.5 text-xs sm:h-10 sm:px-4 sm:text-sm">
+                        <Link href={route('study-sessions.index')}>
+                            <Play className="size-3.5 fill-current" />
+                            <span className="sm:hidden">Focus</span>
+                            <span className="hidden sm:inline">Start focus</span>
+                        </Link>
+                    </Button>
+                </header>
 
                 {isNewUser && (
-                    <Card className="border-primary/30 bg-[var(--md-primary-container)]/35">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base">Get started in 3 quick steps</CardTitle>
-                            <CardDescription>Pick any step below — this guide disappears once you add your first item.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="grid gap-2.5 sm:grid-cols-3">
-                            <Link href={route('subjects.index')} className="bg-card pressable flex items-center gap-3 rounded-2xl border p-3.5">
-                                <BookMarked className="text-primary size-5 shrink-0" />
-                                <div className="min-w-0">
-                                    <p className="text-sm font-semibold">1. Add a Subject</p>
-                                    <p className="text-muted-foreground text-xs">Organize classes &amp; goals</p>
-                                </div>
-                            </Link>
-                            <Link href={route('notes.index')} className="bg-card pressable flex items-center gap-3 rounded-2xl border p-3.5">
-                                <FileText className="text-primary size-5 shrink-0" />
-                                <div className="min-w-0">
-                                    <p className="text-sm font-semibold">2. Write a Study Note</p>
-                                    <p className="text-muted-foreground text-xs">Turn notes into flashcards</p>
-                                </div>
-                            </Link>
-                            <Link href={route('finance.index')} className="bg-card pressable flex items-center gap-3 rounded-2xl border p-3.5">
-                                <Wallet className="text-primary size-5 shrink-0" />
-                                <div className="min-w-0">
-                                    <p className="text-sm font-semibold">3. Set Up Wallets</p>
-                                    <p className="text-muted-foreground text-xs">Track Cash, GCash &amp; Bank</p>
-                                </div>
-                            </Link>
+                    <Card className="border-primary/25 bg-[var(--md-primary-container)]/30">
+                        <CardContent className="space-y-3 p-5 sm:p-6">
+                            <div>
+                                <h2 className="text-sm font-semibold">Get started in 3 quick steps</h2>
+                                <p className="text-muted-foreground text-xs">This guide disappears once you add your first item.</p>
+                            </div>
+                            <div className="grid gap-2.5 sm:grid-cols-3">
+                                <Link href={route('subjects.index')} className="bg-card pressable flex items-center gap-3 rounded-2xl border p-3.5">
+                                    <BookMarked className="text-primary size-4.5 shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-semibold">1. Add a subject</p>
+                                        <p className="text-muted-foreground text-xs">Organize classes</p>
+                                    </div>
+                                </Link>
+                                <Link href={route('notes.index')} className="bg-card pressable flex items-center gap-3 rounded-2xl border p-3.5">
+                                    <FileText className="text-primary size-4.5 shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-semibold">2. Write a note</p>
+                                        <p className="text-muted-foreground text-xs">Generate flashcards</p>
+                                    </div>
+                                </Link>
+                                <Link href={route('finance.index')} className="bg-card pressable flex items-center gap-3 rounded-2xl border p-3.5">
+                                    <Wallet className="text-primary size-4.5 shrink-0" />
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-semibold">3. Set up wallets</p>
+                                        <p className="text-muted-foreground text-xs">Track balances</p>
+                                    </div>
+                                </Link>
+                            </div>
                         </CardContent>
                     </Card>
                 )}
 
-                {/* Row 1: Hero XP Progress Material (8 cols) + Up Next Emphasis Card (4 cols) */}
-                <div className="grid gap-4 lg:grid-cols-12">
-                    <StaggerItem index={0} className="lg:col-span-8">
-                        <div className="hero-material relative flex h-full flex-col justify-between overflow-hidden rounded-[26px] p-6 sm:p-7">
-                            <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
+                {/* 2. Unified Progress Band */}
+                <section aria-label="Your progress" className="hero-material overflow-hidden rounded-[24px]">
+                        <div className="p-5 sm:px-6 sm:py-5">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
-                                    <span className="eyebrow-mono opacity-75">Level {gamification.level} · Progress</span>
-                                    <div className="mt-2 flex items-baseline gap-2.5">
-                                        <span className="tabular-num text-5xl leading-none font-semibold sm:text-7xl">
-                                            {gamification.total_xp.toLocaleString()}
+                                    <p className="eyebrow-mono opacity-75">Level {gamification.level} · Your progress</p>
+                                    <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                                        <span className="tabular-num text-3xl leading-none font-bold sm:text-[40px]">
+                                            {gamification.total_xp.toLocaleString()} XP
                                         </span>
-                                        <span className="text-base font-medium opacity-75 sm:text-xl">XP total</span>
+                                        <span className="text-xs font-medium opacity-75">
+                                            {gamification.xp_needed_for_next} XP to Level {gamification.level + 1}
+                                        </span>
                                     </div>
-                                    <p className="mt-2 text-sm font-medium opacity-90">
-                                        {earnedXpToday > 0 ? (
-                                            <>
-                                                <span className="font-bold">+{earnedXpToday} XP</span> today · streak secured
-                                            </>
-                                        ) : (
-                                            <>Complete 1 task or session today to lock in your streak</>
-                                        )}
-                                    </p>
                                 </div>
 
-                                <div
-                                    className="inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold"
+                                <span
+                                    className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold"
                                     style={{
-                                        backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 12%, transparent)',
+                                        backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 11%, transparent)',
                                     }}
                                 >
-                                    <Flame className="size-4" style={{ color: earnedXpToday > 0 ? 'var(--c-warn)' : 'currentColor' }} />
-                                    <span className="tabular-num font-bold">
+                                    <Flame className="size-3.5" style={{ color: earnedXpToday > 0 ? 'var(--c-warn)' : 'currentColor' }} />
+                                    <span className="tabular-num">
                                         {gamification.current_streak} {gamification.current_streak === 1 ? 'day' : 'days'}
                                     </span>
-                                    <span className="opacity-70">· best {gamification.longest_streak}</span>
-                                </div>
-                            </div>
-
-                            <SegmentedXpBar progressPct={gamification.progress_pct} segments={24} className="relative z-10 my-5" />
-
-                            <div className="relative z-10 flex flex-wrap items-center gap-3 text-xs sm:text-sm">
-                                <Link
-                                    href={route('study-sessions.index')}
-                                    className="pressable inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold"
-                                    style={{
-                                        backgroundColor: 'var(--md-on-primary-container)',
-                                        color: 'var(--md-primary-container)',
-                                    }}
-                                >
-                                    Start focus session
-                                    <ArrowRight className="size-4" />
-                                </Link>
-                                <span className="opacity-80">
-                                    <b className="tabular-num">+{weeklyXp} XP</b> in the last {summaryDays}d
-                                </span>
-                                <span className="hidden opacity-35 sm:inline">|</span>
-                                <span className="opacity-80">
-                                    Next: <b>Level {gamification.level + 1}</b>
+                                    <span className="opacity-70">
+                                        {earnedXpToday > 0 ? `· +${earnedXpToday} today` : '· 1 win keeps it alive'}
+                                    </span>
                                 </span>
                             </div>
+
+                            <SegmentedXpBar progressPct={gamification.progress_pct} segments={20} className="mt-4" />
                         </div>
-                    </StaggerItem>
 
-                    <StaggerItem index={1} className="lg:col-span-4">
-                        <div className="emph-card relative flex h-full flex-col justify-between overflow-hidden rounded-[26px] p-6">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="eyebrow-mono opacity-65">Up next</span>
-                                <span
-                                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                                    style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
-                                >
-                                    <span className="size-1.5 rounded-full" style={{ backgroundColor: 'var(--md-acc)' }} />
-                                    {nextSession ? formatDuration(nextSession.duration_minutes) : 'Open slot'}
+                        <div
+                            className="grid grid-cols-2 border-t sm:grid-cols-4"
+                            style={{
+                                borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 14%, transparent)',
+                                backgroundColor: 'color-mix(in srgb, var(--md-on-primary-container) 5%, transparent)',
+                            }}
+                        >
+                            <Link
+                                href={route('study-sessions.index')}
+                                className="min-w-0 px-4 py-3 transition-opacity duration-150 ease-[var(--ease-out)] hover:opacity-80 sm:px-6"
+                            >
+                                <span className="eyebrow-mono block opacity-70">Focus ({summaryDays}d)</span>
+                                <span className="tabular-num mt-0.5 block text-base font-bold sm:text-lg">{formatDuration(weeklyStudyMinutes)}</span>
+                            </Link>
+                            <div
+                                className="min-w-0 border-l px-4 py-3 sm:px-6"
+                                style={{ borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 12%, transparent)' }}
+                            >
+                                <span className="eyebrow-mono block opacity-70">XP ({summaryDays}d)</span>
+                                <span className="tabular-num mt-0.5 block text-base font-bold sm:text-lg">+{weeklyXp}</span>
+                            </div>
+                            <div
+                                className="min-w-0 border-t px-4 py-3 sm:border-t-0 sm:border-l sm:px-6"
+                                style={{ borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 12%, transparent)' }}
+                            >
+                                <span className="eyebrow-mono block opacity-70">Best streak</span>
+                                <span className="tabular-num mt-0.5 block text-base font-bold sm:text-lg">
+                                    {gamification.longest_streak} {gamification.longest_streak === 1 ? 'day' : 'days'}
                                 </span>
                             </div>
-
-                            {nextSession ? (
-                                <div className="my-5 space-y-2">
-                                    <h2 className="text-xl leading-snug font-semibold tracking-[-0.025em]">{nextSession.title}</h2>
-                                    <p className="text-xs opacity-65">
-                                        {formatDateTime(nextSession.scheduled_at, 'Unscheduled')} · +{hub.xp.study_session} XP
-                                    </p>
-                                    {nextSession.subject && (
-                                        <div className="pt-1">
-                                            <SubjectPill subject={nextSession.subject} interactive={false} />
-                                        </div>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className="my-6 space-y-1.5">
-                                    <h2 className="text-xl font-semibold tracking-[-0.025em]">No study block queued</h2>
-                                    <p className="text-xs opacity-65">Schedule a 25–45m focus block and earn +{hub.xp.study_session} XP.</p>
-                                </div>
-                            )}
-
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                    href={route('study-sessions.index')}
-                                    className="pressable inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
-                                    style={{ backgroundColor: 'var(--md-acc)', color: 'var(--md-on-acc)' }}
-                                >
-                                    <Play className="size-3.5 fill-current" />
-                                    {nextSession ? 'Start session' : 'Plan session'}
-                                </Link>
-                                {nextSession && (
-                                    <button
-                                        type="button"
-                                        onClick={() => completeStudySession(nextSession.id)}
-                                        className="pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold"
-                                        style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
-                                    >
-                                        <CheckCircle2 className="size-3.5" />
-                                        Mark done
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </StaggerItem>
-                </div>
-
-                {/* Row 2: Today's Tasks & Habits (7 cols) + Upcoming Deadlines (5 cols) */}
-                <div className="grid gap-4 lg:grid-cols-12">
-                    <StaggerItem index={2} className="lg:col-span-7">
-                        <Card className="h-full">
-                            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                                <div>
-                                    <CardTitle>Due soon · Tasks &amp; habits</CardTitle>
-                                    <CardDescription>Swipe right on touch or tap the circle (+{hub.xp.task} XP each).</CardDescription>
-                                </div>
-                                <Button variant="ghost" size="sm" asChild>
-                                    <Link href={route('tasks.index')}>
-                                        View all
-                                        <ArrowRight className="size-3.5" />
-                                    </Link>
-                                </Button>
-                            </CardHeader>
-                            <CardContent className="space-y-3">
-                                <form
-                                    onSubmit={handleQuickTask}
-                                    className="surface-tile flex items-center gap-2 rounded-full border border-input px-3 py-1.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25"
-                                >
-                                    <Plus className="text-primary ml-1 size-4 shrink-0" />
-                                    <Input
-                                        value={quickTaskForm.data.title}
-                                        onChange={(e) => quickTaskForm.setData('title', e.target.value)}
-                                        placeholder="Quick add a task for today…"
-                                        className="h-8 border-0 bg-transparent px-1 shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
-                                        maxLength={160}
-                                        aria-label="Quick add a task for today"
-                                    />
-                                    <Button type="submit" size="sm" disabled={quickTaskForm.processing || !quickTaskForm.data.title.trim()}>
-                                        Add
-                                    </Button>
-                                </form>
-                                <InputError message={quickTaskForm.errors.title} />
-
-                                {activeTasks.length === 0 ? (
-                                    <div className="py-8 text-center">
-                                        <CheckCircle2 className="mx-auto mb-2 size-6" style={{ color: 'var(--c-ok)' }} />
-                                        <p className="text-muted-foreground text-sm">All clear for today!</p>
-                                    </div>
-                                ) : (
-                                    <ul className="divide-y divide-border/50">
-                                        {activeTasks.map((task) => {
-                                            const overdue = Boolean(task.due_date && task.due_date < todayYmd);
-
-                                            return (
-                                                <li key={task.id} className="py-1 first:pt-0 last:pb-0">
-                                                    <SwipeableRow
-                                                        onComplete={() => completeTask(task.id)}
-                                                        completeLabel={`+${hub.xp.task} XP`}
-                                                    >
-                                                        <div className="flex items-start gap-3 px-1 py-2.5">
-                                                            <Checkbox
-                                                                checked={false}
-                                                                onCheckedChange={(checked) => checked === true && completeTask(task.id)}
-                                                                className="mt-0.5"
-                                                                aria-label={`Complete "${task.title}"`}
-                                                            />
-                                                            <div className="min-w-0 flex-1 space-y-1.5">
-                                                                <div className="flex flex-wrap items-center gap-2">
-                                                                    <span className="text-sm font-semibold tracking-[-0.01em]">{task.title}</span>
-                                                                    {task.recurrence !== 'none' && (
-                                                                        <Badge variant="secondary" className="text-[11px]">
-                                                                            <Repeat className="mr-1 size-3" />
-                                                                            {RECURRENCE_LABELS[task.recurrence]}
-                                                                        </Badge>
-                                                                    )}
-                                                                </div>
-                                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                                    <SubjectPill subject={task.subject} />
-                                                                    <PriorityBadge priority={task.priority} />
-                                                                    <span
-                                                                        className={cn(
-                                                                            'inline-flex items-center gap-1 text-xs',
-                                                                            overdue ? 'text-destructive font-semibold' : 'text-muted-foreground',
-                                                                        )}
-                                                                    >
-                                                                        <Calendar className="size-3" />
-                                                                        {formatDueDate(task.due_date)}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </SwipeableRow>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </StaggerItem>
-
-                    <StaggerItem index={3} className="lg:col-span-5">
-                        <Card className="h-full">
-                            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                                <div>
-                                    <CardTitle>Upcoming deadlines</CardTitle>
-                                    <CardDescription>Assignments (+{hub.xp.assignment} XP each).</CardDescription>
-                                </div>
-                                <Button variant="ghost" size="sm" asChild>
-                                    <Link href={route('assignments.index')}>
-                                        View all
-                                        <ArrowRight className="size-3.5" />
-                                    </Link>
-                                </Button>
-                            </CardHeader>
-                            <CardContent>
-                                {upcomingAssignments.length === 0 ? (
-                                    <div className="py-8 text-center">
-                                        <p className="text-muted-foreground text-sm">No upcoming assignments right now.</p>
-                                        <Button variant="link" size="sm" asChild className="mt-1">
-                                            <Link href={route('assignments.index')}>Add an assignment</Link>
-                                        </Button>
-                                    </div>
-                                ) : (
-                                    <ul className="divide-y divide-border/50">
-                                        {upcomingAssignments.map((assignment) => {
-                                            const overdue = Boolean(assignment.due_at) && new Date(assignment.due_at!).getTime() < Date.now();
-
-                                            return (
-                                                <li key={assignment.id} className="py-1 first:pt-0 last:pb-0">
-                                                    <SwipeableRow
-                                                        onComplete={() => completeAssignment(assignment.id)}
-                                                        completeLabel={`+${hub.xp.assignment} XP`}
-                                                    >
-                                                        <div className="flex items-start justify-between gap-3 px-1 py-2.5">
-                                                            <div className="min-w-0 flex-1 space-y-1.5">
-                                                                <div className="flex flex-wrap items-center gap-2">
-                                                                    <span className="text-sm font-semibold">{assignment.title}</span>
-                                                                    <DeadlineCountdown dueAt={assignment.due_at} />
-                                                                </div>
-                                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                                    <SubjectPill subject={assignment.subject} />
-                                                                    <PriorityBadge priority={assignment.priority} />
-                                                                    {assignment.status === 'in_progress' && <StatusBadge status={assignment.status} />}
-                                                                    <span
-                                                                        className={cn(
-                                                                            'inline-flex items-center gap-1 text-xs',
-                                                                            overdue ? 'text-destructive font-semibold' : 'text-muted-foreground',
-                                                                        )}
-                                                                    >
-                                                                        <CalendarClock className="size-3" />
-                                                                        {formatDateTime(assignment.due_at)}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="secondary"
-                                                                onClick={() => completeAssignment(assignment.id)}
-                                                                className="shrink-0"
-                                                            >
-                                                                <CheckCircle2 className="size-3.5" style={{ color: 'var(--c-ok)' }} />
-                                                                Done
-                                                            </Button>
-                                                        </div>
-                                                    </SwipeableRow>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </StaggerItem>
-                </div>
-
-                {/* Row 3: Money (4 cols dark) + Quick Practice (4 cols) + Recent Wins (4 cols) */}
-                <div className="grid gap-4 lg:grid-cols-12">
-                    <div className="emph-card flex flex-col justify-between rounded-[24px] p-5 sm:p-6 lg:col-span-4">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="eyebrow-mono opacity-65">Money snapshot</span>
-                            <Link href={route('finance.index')} className="text-xs font-semibold opacity-80 hover:opacity-100">
-                                Open →
+                            <Link
+                                href={route('subjects.index')}
+                                className="min-w-0 border-t border-l px-4 py-3 transition-opacity duration-150 ease-[var(--ease-out)] hover:opacity-80 sm:border-t-0 sm:px-6"
+                                style={{ borderColor: 'color-mix(in srgb, var(--md-on-primary-container) 12%, transparent)' }}
+                            >
+                                <span className="eyebrow-mono block opacity-70">Library</span>
+                                <span className="tabular-num mt-0.5 block text-base font-bold sm:text-lg">
+                                    {subjectsCount} {subjectsCount === 1 ? 'subj' : 'subjs'} · {notesCount} {notesCount === 1 ? 'note' : 'notes'}
+                                </span>
                             </Link>
                         </div>
+                    </section>
 
-                        {financeSnapshot.accounts_count === 0 && financeSnapshot.budgeted_cents === 0 ? (
-                            <div className="my-5 space-y-3">
-                                <p className="text-sm opacity-75">No wallets set up yet.</p>
-                                <Link
-                                    href={route('finance.index')}
-                                    className="pressable inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
-                                    style={{ backgroundColor: 'var(--md-acc)', color: 'var(--md-on-acc)' }}
-                                >
-                                    <Wallet className="size-3.5" />
-                                    Set up wallets
-                                </Link>
-                            </div>
-                        ) : (
-                            <div className="my-4 space-y-4">
-                                <div>
-                                    <p className="tabular-num text-4xl font-semibold tracking-[-0.04em]">
-                                        {formatMoney(financeSnapshot.total_balance_cents)}
-                                    </p>
-                                    <p className="mt-1 text-xs opacity-65">
-                                        Across {financeSnapshot.accounts_count} {financeSnapshot.accounts_count === 1 ? 'wallet' : 'wallets'}
-                                    </p>
-                                </div>
-
-                                {financeSnapshot.budgeted_cents > 0 && (
-                                    <div className="space-y-1.5">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="opacity-70">Safe to spend</span>
-                                            <span className="tabular-num font-semibold" style={{ color: 'var(--md-acc)' }}>
-                                                {financeSnapshot.budget_remaining_cents >= 0
-                                                    ? `${formatMoney(financeSnapshot.budget_remaining_cents)} left`
-                                                    : `${formatMoney(Math.abs(financeSnapshot.budget_remaining_cents))} over`}
-                                            </span>
-                                        </div>
-                                        <div
-                                            className="h-2 w-full overflow-hidden rounded-full"
-                                            style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 15%, transparent)' }}
-                                        >
-                                            <div
-                                                className="h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]"
-                                                style={{
-                                                    width: `${budgetPct}%`,
-                                                    backgroundColor:
-                                                        financeSnapshot.budget_remaining_cents < 0 || budgetPct >= warningPct
-                                                            ? 'var(--c-warn-dim)'
-                                                            : 'var(--md-acc)',
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        <Link
-                            href={route('finance.index')}
-                            className="pressable flex items-center justify-between rounded-full px-3.5 py-2 text-xs font-medium"
-                            style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 10%, transparent)' }}
+                {/* 3. Today's Agenda — 1 unified card on mobile (hairline-divided), 2 matched cards (7+5) on desktop */}
+                <div className="bg-card text-card-foreground divide-y divide-border/50 rounded-[24px] border border-border/50 @[780px]:grid @[780px]:grid-cols-12 @[780px]:items-stretch @[780px]:gap-4 @[780px]:divide-y-0 @[780px]:border-0 @[780px]:bg-transparent">
+                        {/* Today's Tasks */}
+                        <section
+                            aria-labelledby="heading-tasks"
+                            className="flex min-w-0 flex-col gap-3.5 p-5 @[780px]:col-span-7 @[780px]:rounded-[24px] @[780px]:border @[780px]:border-border/50 @[780px]:bg-card"
                         >
-                            <span className="opacity-70">Quick log an expense…</span>
-                            <span
-                                className="flex size-6 items-center justify-center rounded-full"
-                                style={{ backgroundColor: 'var(--md-acc)', color: 'var(--md-on-acc)' }}
-                            >
-                                <ArrowRight className="size-3.5" />
-                            </span>
-                        </Link>
-                    </div>
-
-                    <Card className="flex flex-col justify-between lg:col-span-4">
-                        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                            <div>
-                                <CardTitle>Daily practice</CardTitle>
-                                <CardDescription>
-                                    Active recall (+{hub.xp.exercise.easy}–{hub.xp.exercise.hard} XP).
-                                </CardDescription>
-                            </div>
-                            <span
-                                className="rounded-full px-2.5 py-1 text-xs font-semibold"
-                                style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
-                            >
-                                {practiceSnapshot.pending_count} due
-                            </span>
-                        </CardHeader>
-                        <CardContent className="flex flex-1 flex-col justify-between gap-4">
-                            {practiceSnapshot.weak_subject ? (
-                                <div
-                                    className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-3 text-xs"
-                                    style={{ backgroundColor: 'var(--c-warn-ctr)', color: 'var(--on-c-warn-ctr)' }}
-                                >
-                                    <div className="flex min-w-0 items-center gap-2">
-                                        <AlertTriangle className="size-4 shrink-0" />
-                                        <span className="truncate font-medium">
-                                            <b>{practiceSnapshot.weak_subject.name}</b> needs review
-                                            {practiceSnapshot.weak_subject.average_score !== null
-                                                ? ` (${practiceSnapshot.weak_subject.average_score}%)`
-                                                : ''}
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="eyebrow-mono text-muted-foreground">Planner</p>
+                                    <div className="mt-0.5 flex items-center gap-2">
+                                        <h2 id="heading-tasks" className="text-[15px] font-semibold tracking-[-0.015em]">
+                                            Today&apos;s tasks
+                                        </h2>
+                                        <span className="surface-tile text-muted-foreground tabular-num rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none">
+                                            {activeTasks.length}
                                         </span>
                                     </div>
-                                    <Link
-                                        href={route('exercises.index', { subject_id: practiceSnapshot.weak_subject.id })}
-                                        className="shrink-0 font-bold underline"
-                                    >
-                                        Review
-                                    </Link>
+                                </div>
+                                <Link
+                                    href={route('tasks.index')}
+                                    className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 pt-0.5 text-xs font-medium transition-colors duration-150"
+                                >
+                                    {activeTasks.length > 5 ? `All ${activeTasks.length}` : 'View all'}
+                                    <ArrowRight className="size-3" />
+                                </Link>
+                            </div>
+
+                            <form
+                                onSubmit={handleQuickTask}
+                                className="surface-tile flex items-center gap-2 rounded-full border border-transparent py-1 pr-1 pl-3.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25"
+                            >
+                                <Plus className="text-primary size-4 shrink-0" />
+                                <Input
+                                    value={quickTaskForm.data.title}
+                                    onChange={(e) => quickTaskForm.setData('title', e.target.value)}
+                                    placeholder="Add a task for today…"
+                                    enterKeyHint="done"
+                                    className="h-9 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0 sm:h-8 sm:text-sm"
+                                    maxLength={160}
+                                    aria-label="Quick add a task for today"
+                                />
+                                <Button
+                                    type="submit"
+                                    size="icon"
+                                    disabled={quickTaskForm.processing || quickTaskForm.data.title.trim() === ''}
+                                    className="size-8 shrink-0 rounded-full"
+                                    aria-label="Add task"
+                                >
+                                    <ArrowUp className="size-4 stroke-[2.25]" />
+                                </Button>
+                            </form>
+                            <InputError message={quickTaskForm.errors.title} />
+
+                            {activeTasks.length === 0 ? (
+                                <div className="surface-tile flex flex-1 items-center justify-center gap-2 rounded-2xl py-6 text-sm">
+                                    <CheckCircle2 className="size-4" style={{ color: 'var(--c-ok)' }} />
+                                    <span className="text-muted-foreground">All clear for today</span>
                                 </div>
                             ) : (
-                                <p className="text-muted-foreground text-sm">
-                                    {practiceSnapshot.pending_count > 0
-                                        ? `${practiceSnapshot.pending_count} ${practiceSnapshot.pending_count === 1 ? 'card' : 'cards'} ready in your deck.`
-                                        : 'Deck is clear — generate fresh cards from your notes anytime.'}
-                                </p>
-                            )}
+                                <ul className="space-y-2">
+                                    {activeTasks.slice(0, 5).map((task) => {
+                                        const overdue = Boolean(task.due_date && task.due_date < todayYmd);
+                                        const tones = task.subject
+                                            ? harmonizeSubjectColor(task.subject.color, theme.seed, isDark, theme.harmonize)
+                                            : null;
+                                        const dueLabel = formatDueDate(task.due_date);
+                                        const showDatePill = Boolean(dueLabel && dueLabel !== 'Today');
 
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-muted-foreground text-xs">{notesCount} study notes available</span>
-                                <Button size="sm" asChild>
-                                    <Link href={route('exercises.index')}>
-                                        {practiceSnapshot.pending_count > 0 ? 'Practice now' : 'Open practice'}
-                                    </Link>
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="lg:col-span-4">
-                        <CardHeader className="flex flex-row items-center justify-between pb-3">
-                            <div>
-                                <CardTitle>Recent wins</CardTitle>
-                                <CardDescription>Latest XP earned across modules.</CardDescription>
-                            </div>
-                            <Zap className="text-primary size-4" />
-                        </CardHeader>
-                        <CardContent>
-                            {recentXpLogs.length === 0 ? (
-                                <p className="text-muted-foreground py-6 text-center text-sm">
-                                    Check off a task or finish a flashcard to start earning XP.
-                                </p>
-                            ) : (
-                                <ul className="divide-y divide-border/50">
-                                    {recentXpLogs.slice(0, 5).map((log) => (
-                                        <li key={log.id} className="flex items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
-                                            <span className="truncate">{log.description}</span>
-                                            <span
-                                                className="tabular-num shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold"
-                                                style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
-                                            >
-                                                +{log.xp_amount} XP
-                                            </span>
-                                        </li>
-                                    ))}
+                                        return (
+                                            <li key={task.id}>
+                                                <SwipeableRow onComplete={() => completeTask(task.id)} completeLabel={`+${hub.xp.task} XP`}>
+                                                    <div className="surface-tile flex items-start gap-3 rounded-2xl px-3.5 py-3 transition-colors duration-150 sm:items-center">
+                                                        <Checkbox
+                                                            checked={false}
+                                                            onCheckedChange={(checked) => checked === true && completeTask(task.id)}
+                                                            aria-label={`Complete "${task.title}"`}
+                                                            className="mt-0.5 size-5 shrink-0 sm:mt-0"
+                                                        />
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate text-[14px] leading-snug font-medium tracking-[-0.01em]">
+                                                                {task.title}
+                                                            </p>
+                                                            {(task.subject || task.recurrence !== 'none') && (
+                                                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                                                    {task.subject && tones && (
+                                                                        <span
+                                                                            className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold"
+                                                                            style={{
+                                                                                backgroundColor: `color-mix(in srgb, ${tones.container} 65%, transparent)`,
+                                                                                color: tones.onContainer,
+                                                                            }}
+                                                                        >
+                                                                            <span
+                                                                                className="size-1.5 rounded-full"
+                                                                                style={{ backgroundColor: tones.color }}
+                                                                            />
+                                                                            {task.subject.name}
+                                                                        </span>
+                                                                    )}
+                                                                    {task.recurrence !== 'none' && (
+                                                                        <span className="surface-track text-muted-foreground inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium">
+                                                                            <Repeat className="size-2.5" />
+                                                                            {RECURRENCE_LABELS[task.recurrence]}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="shrink-0">
+                                                            {overdue ? (
+                                                                <span className="bg-destructive/15 text-destructive rounded-full px-2 py-0.5 text-[11px] font-semibold">
+                                                                    {dueLabel}
+                                                                </span>
+                                                            ) : showDatePill ? (
+                                                                <span className="text-muted-foreground text-xs font-medium">{dueLabel}</span>
+                                                            ) : (
+                                                                <span className="text-muted-foreground/75 tabular-num text-[11px] font-semibold">
+                                                                    +{hub.xp.task} XP
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </SwipeableRow>
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
                             )}
-                        </CardContent>
-                    </Card>
-                </div>
+                        </section>
 
-                {/* Row 4: Bottom 4-stat summary strip */}
-                <Card className="grid grid-cols-2 overflow-hidden sm:grid-cols-4">
-                    <div className="p-5">
-                        <span className="eyebrow-mono text-muted-foreground">Focus ({summaryDays}d)</span>
-                        <div className="tabular-num mt-1.5 text-2xl font-semibold sm:text-3xl">{formatDuration(weeklyStudyMinutes)}</div>
-                        <Link href={route('study-sessions.index')} className="text-muted-foreground mt-1 inline-flex items-center gap-1 text-xs hover:underline">
-                            <Timer className="size-3" />
-                            Study sessions
-                        </Link>
+                        {/* Upcoming Deadlines */}
+                        <section
+                            aria-labelledby="heading-deadlines"
+                            className="flex min-w-0 flex-col gap-3.5 p-5 @[780px]:col-span-5 @[780px]:rounded-[24px] @[780px]:border @[780px]:border-border/50 @[780px]:bg-card"
+                        >
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="eyebrow-mono text-muted-foreground">Deadlines</p>
+                                    <div className="mt-0.5 flex items-center gap-2">
+                                        <h2 id="heading-deadlines" className="text-[15px] font-semibold tracking-[-0.015em]">
+                                            Upcoming deadlines
+                                        </h2>
+                                        <span className="surface-tile text-muted-foreground tabular-num rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none">
+                                            {upcomingAssignments.length}
+                                        </span>
+                                    </div>
+                                </div>
+                                <Link
+                                    href={route('assignments.index')}
+                                    className="text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 pt-0.5 text-xs font-medium transition-colors duration-150"
+                                >
+                                    {upcomingAssignments.length > 4 ? `All ${upcomingAssignments.length}` : 'View all'}
+                                    <ArrowRight className="size-3" />
+                                </Link>
+                            </div>
+
+                            {upcomingAssignments.length === 0 ? (
+                                <div className="surface-tile flex flex-1 flex-col items-center justify-center rounded-2xl py-6 text-center">
+                                    <p className="text-muted-foreground text-sm">No upcoming assignments</p>
+                                    <Button variant="link" size="sm" asChild className="mt-1 h-auto p-0 text-xs">
+                                        <Link href={route('assignments.index')}>Add an assignment</Link>
+                                    </Button>
+                                </div>
+                            ) : (
+                                <ul className="space-y-2">
+                                    {upcomingAssignments.slice(0, 4).map((assignment) => {
+                                        const tones = assignment.subject
+                                            ? harmonizeSubjectColor(assignment.subject.color, theme.seed, isDark, theme.harmonize)
+                                            : null;
+
+                                        return (
+                                            <li key={assignment.id}>
+                                                <SwipeableRow
+                                                    onComplete={() => completeAssignment(assignment.id)}
+                                                    completeLabel={`+${hub.xp.assignment} XP`}
+                                                >
+                                                    <div className="surface-tile flex items-start justify-between gap-3 rounded-2xl px-3.5 py-3 sm:items-center">
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate text-[14px] leading-snug font-medium tracking-[-0.01em]">
+                                                                {assignment.title}
+                                                            </p>
+                                                            <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                                                {assignment.subject && tones && (
+                                                                    <span
+                                                                        className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold"
+                                                                        style={{
+                                                                            backgroundColor: `color-mix(in srgb, ${tones.container} 65%, transparent)`,
+                                                                            color: tones.onContainer,
+                                                                        }}
+                                                                    >
+                                                                        <span
+                                                                            className="size-1.5 rounded-full"
+                                                                            style={{ backgroundColor: tones.color }}
+                                                                        />
+                                                                        {assignment.subject.name}
+                                                                    </span>
+                                                                )}
+                                                                <span className="truncate">{formatDateTime(assignment.due_at)}</span>
+                                                            </div>
+                                                            <div className="mt-2 sm:hidden">
+                                                                <DeadlineCountdown dueAt={assignment.due_at} />
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex shrink-0 items-center gap-2">
+                                                            <div className="hidden sm:block">
+                                                                <DeadlineCountdown dueAt={assignment.due_at} />
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => completeAssignment(assignment.id)}
+                                                                aria-label={`Complete "${assignment.title}"`}
+                                                                title="Mark complete"
+                                                                className="pressable surface-track text-muted-foreground hover:text-foreground flex size-9 items-center justify-center rounded-full sm:size-7"
+                                                            >
+                                                                <Check className="size-4 sm:size-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </SwipeableRow>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                        </section>
                     </div>
-                    <div className="border-l border-border/50 p-5">
-                        <span className="eyebrow-mono text-muted-foreground">Streak</span>
-                        <div className="tabular-num mt-1.5 text-2xl font-semibold sm:text-3xl">
-                            {gamification.current_streak}{' '}
-                            <span className="text-muted-foreground text-sm font-medium">
-                                {gamification.current_streak === 1 ? 'day' : 'days'}
-                            </span>
+
+                {/* 4. Glance Bento (Up Next Strip + 2-Up Practice/Money Widgets) + Native Recent Activity Feed */}
+                <div className="grid items-stretch gap-4 @[860px]:grid-cols-12">
+                        {/* Left (7 cols on desktop): Compact Up Next Strip + 2-Up Native Widget Grid */}
+                        <div className="flex min-w-0 flex-col gap-3 @[860px]:col-span-7">
+                            {/* Compact Up Next Strip */}
+                            <Card className="p-3.5 sm:px-4 sm:py-3.5">
+                                {nextSession ? (
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <span
+                                                className="flex size-10 shrink-0 items-center justify-center rounded-2xl"
+                                                style={{
+                                                    backgroundColor: 'color-mix(in srgb, var(--md-primary) 15%, transparent)',
+                                                    color: 'var(--md-primary)',
+                                                }}
+                                            >
+                                                <Timer className="size-4.5" />
+                                            </span>
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="eyebrow-mono text-muted-foreground">Up next</span>
+                                                    <span className="surface-tile text-muted-foreground rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                                                        {formatDuration(nextSession.duration_minutes)}
+                                                    </span>
+                                                </div>
+                                                <p className="truncate text-[14px] leading-snug font-semibold">{nextSession.title}</p>
+                                                <p className="text-muted-foreground flex items-center gap-1.5 truncate text-xs">
+                                                    {nextSession.subject && (
+                                                        <>
+                                                            <span
+                                                                className="size-1.5 shrink-0 rounded-full"
+                                                                style={{ backgroundColor: nextSessionDotColor ?? undefined }}
+                                                            />
+                                                            <span className="truncate">{nextSession.subject.name}</span>
+                                                            <span aria-hidden="true">·</span>
+                                                        </>
+                                                    )}
+                                                    <span className="truncate">{formatDateTime(nextSession.scheduled_at, 'Unscheduled')}</span>
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex shrink-0 items-center gap-1.5">
+                                            <Button size="sm" asChild className="h-9 px-3 text-xs sm:h-8">
+                                                <Link href={route('study-sessions.index')}>
+                                                    <Play className="size-3 fill-current" />
+                                                    Start
+                                                </Link>
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="secondary"
+                                                className="size-9 shrink-0 p-0 sm:size-8"
+                                                onClick={() => completeStudySession(nextSession.id)}
+                                                aria-label={`Mark "${nextSession.title}" done`}
+                                                title="Mark done"
+                                            >
+                                                <Check className="size-3.5" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <span className="surface-tile text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-2xl">
+                                                <Timer className="size-4" />
+                                            </span>
+                                            <div className="min-w-0">
+                                                <p className="eyebrow-mono text-muted-foreground">Up next</p>
+                                                <p className="text-muted-foreground truncate text-xs sm:text-[13px]">No study block queued yet</p>
+                                            </div>
+                                        </div>
+                                        <Button size="sm" variant="secondary" asChild className="h-8 shrink-0 px-3 text-xs">
+                                            <Link href={route('study-sessions.index')}>Plan →</Link>
+                                        </Button>
+                                    </div>
+                                )}
+                            </Card>
+
+                            {/* 2-Up Widget Tiles (Practice + Money side-by-side on BOTH mobile and desktop) */}
+                            <div className="grid flex-1 grid-cols-2 gap-3">
+                                {/* Practice Tile */}
+                                <Link
+                                    href={
+                                        practiceSnapshot.weak_subject
+                                            ? route('exercises.index', { subject_id: practiceSnapshot.weak_subject.id })
+                                            : route('exercises.index')
+                                    }
+                                    className="bg-card pressable hover-lift flex min-w-0 flex-col justify-between rounded-[24px] border border-border/50 p-4"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span
+                                            className="flex size-8 items-center justify-center rounded-xl"
+                                            style={{
+                                                backgroundColor: 'color-mix(in srgb, var(--md-tertiary) 18%, transparent)',
+                                                color: 'var(--md-tertiary)',
+                                            }}
+                                        >
+                                            <BrainCircuit className="size-4" />
+                                        </span>
+                                        <ArrowUpRight className="text-muted-foreground size-4" />
+                                    </div>
+
+                                    <div className="mt-3 space-y-1">
+                                        <p className="eyebrow-mono text-muted-foreground">Practice</p>
+                                        <p className="tabular-num text-2xl leading-none font-bold tracking-[-0.03em]">
+                                            {practiceSnapshot.pending_count}{' '}
+                                            <span className="text-muted-foreground text-xs font-medium">
+                                                {practiceSnapshot.pending_count === 1 ? 'card' : 'cards'}
+                                            </span>
+                                        </p>
+                                        {practiceSnapshot.weak_subject ? (
+                                            <p className="text-muted-foreground flex items-center gap-1 pt-0.5 text-[11px]">
+                                                <AlertTriangle className="size-3 shrink-0" style={{ color: 'var(--c-warn)' }} />
+                                                <span className="truncate">{practiceSnapshot.weak_subject.name}</span>
+                                            </p>
+                                        ) : (
+                                            <p className="text-muted-foreground truncate pt-0.5 text-[11px]">
+                                                {practiceSnapshot.pending_count > 0 ? 'Tap to review' : 'Generate cards'}
+                                            </p>
+                                        )}
+                                    </div>
+                                </Link>
+
+                                {/* Money Tile */}
+                                <Link
+                                    href={route('finance.index')}
+                                    className="bg-card pressable hover-lift flex min-w-0 flex-col justify-between rounded-[24px] border border-border/50 p-4"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span
+                                            className="flex size-8 items-center justify-center rounded-xl"
+                                            style={{
+                                                backgroundColor: 'color-mix(in srgb, var(--md-primary) 16%, transparent)',
+                                                color: 'var(--md-primary)',
+                                            }}
+                                        >
+                                            <Wallet className="size-4" />
+                                        </span>
+                                        <ArrowUpRight className="text-muted-foreground size-4" />
+                                    </div>
+
+                                    <div className="mt-3 space-y-1">
+                                        <p className="eyebrow-mono text-muted-foreground">Money</p>
+                                        {financeSnapshot.accounts_count === 0 && financeSnapshot.budgeted_cents === 0 ? (
+                                            <p className="text-muted-foreground text-xs">Set up wallets</p>
+                                        ) : (
+                                            <>
+                                                <p className="tabular-num truncate text-xl leading-none font-bold tracking-[-0.03em] sm:text-2xl">
+                                                    {formatMoney(financeSnapshot.total_balance_cents)}
+                                                </p>
+                                                {financeSnapshot.budgeted_cents > 0 ? (
+                                                    <div className="space-y-1 pt-1">
+                                                        <div className="surface-track h-1.5 w-full overflow-hidden rounded-full">
+                                                            <div
+                                                                className="h-full rounded-full transition-[width] duration-200 ease-[var(--ease-out)]"
+                                                                style={{
+                                                                    width: `${safeBarPct}%`,
+                                                                    backgroundColor: isOverBudget
+                                                                        ? 'var(--md-error)'
+                                                                        : cappedByBalance || budgetPct >= warningPct
+                                                                          ? 'var(--c-warn)'
+                                                                          : 'var(--md-primary)',
+                                                                }}
+                                                            />
+                                                        </div>
+                                                        <p className="text-muted-foreground tabular-num truncate text-[11px]">
+                                                            {isOverBudget
+                                                                ? `${formatMoney(Math.abs(financeSnapshot.budget_remaining_cents))} over`
+                                                                : safeToSpendCents === 0
+                                                                  ? `${formatMoney(0)} safe`
+                                                                  : `${formatMoney(safeToSpendCents)} safe`}
+                                                        </p>
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-muted-foreground truncate pt-0.5 text-[11px]">
+                                                        {financeSnapshot.accounts_count}{' '}
+                                                        {financeSnapshot.accounts_count === 1 ? 'wallet' : 'wallets'}
+                                                    </p>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+                                </Link>
+                            </div>
                         </div>
-                        <p className="text-muted-foreground mt-1 text-xs">
-                            Best {gamification.longest_streak} {gamification.longest_streak === 1 ? 'day' : 'days'}
-                        </p>
+
+                        {/* Right (5 cols on desktop): Native iOS/Android Recent Activity Feed */}
+                        <section aria-labelledby="heading-activity" className="flex min-w-0 flex-col @[860px]:col-span-5">
+                            <Card className="flex flex-1 flex-col p-5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h2 id="heading-activity" className="text-[15px] font-semibold tracking-[-0.015em]">
+                                        Recent activity
+                                    </h2>
+                                    {earnedXpToday > 0 && (
+                                        <span
+                                            className="tabular-num rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                                            style={{
+                                                backgroundColor: 'var(--md-primary-container)',
+                                                color: 'var(--md-on-primary-container)',
+                                            }}
+                                        >
+                                            +{earnedXpToday} XP today
+                                        </span>
+                                    )}
+                                </div>
+
+                                {recentXpLogs.length === 0 ? (
+                                    <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
+                                        <p className="text-muted-foreground text-xs">Complete a task, card, or focus block to start logging XP.</p>
+                                    </div>
+                                ) : (
+                                    <ul className="mt-3 divide-y divide-border/45">
+                                        {recentXpLogs.slice(0, 4).map((log) => {
+                                            const meta = activityPresentation(log);
+                                            const Icon = meta.Icon;
+                                            const when = formatRelativeTime(log.created_at);
+
+                                            return (
+                                                <li key={log.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                                                    <span
+                                                        className="flex size-8 shrink-0 items-center justify-center rounded-full"
+                                                        style={{ backgroundColor: meta.tintBg, color: meta.tintColor }}
+                                                        aria-hidden="true"
+                                                    >
+                                                        <Icon className="size-4" />
+                                                    </span>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="truncate text-[13.5px] leading-snug font-medium">{meta.title}</p>
+                                                        <p className="text-muted-foreground text-[11px]">
+                                                            {meta.label}
+                                                            {when ? ` · ${when}` : ''}
+                                                        </p>
+                                                    </div>
+                                                    <span
+                                                        className="tabular-num shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                                                        style={{
+                                                            backgroundColor: 'color-mix(in srgb, var(--md-primary) 14%, transparent)',
+                                                            color: 'var(--md-primary)',
+                                                        }}
+                                                    >
+                                                        +{log.xp_amount} XP
+                                                    </span>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+                            </Card>
+                        </section>
                     </div>
-                    <div className="border-t border-border/50 p-5 sm:border-t-0 sm:border-l">
-                        <span className="eyebrow-mono text-muted-foreground">XP ({summaryDays}d)</span>
-                        <div className="tabular-num mt-1.5 text-2xl font-semibold sm:text-3xl">+{weeklyXp}</div>
-                        <p className="text-muted-foreground mt-1 text-xs">Level {gamification.level}</p>
-                    </div>
-                    <div className="border-t border-l border-border/50 p-5 sm:border-t-0">
-                        <span className="eyebrow-mono text-muted-foreground">Knowledge base</span>
-                        <div className="tabular-num mt-1.5 text-2xl font-semibold sm:text-3xl">
-                            {subjectsCount}{' '}
-                            <span className="text-muted-foreground text-sm font-medium">{subjectsCount === 1 ? 'subject' : 'subjects'}</span>
-                        </div>
-                        <p className="text-muted-foreground mt-1 text-xs">
-                            <Link href={route('notes.index')} className="hover:underline">
-                                {notesCount} {notesCount === 1 ? 'note' : 'notes'}
-                            </Link>{' '}
-                            ·{' '}
-                            <Link href={route('study-sessions.index')} className="hover:underline">
-                                <Clock className="mr-0.5 inline size-3" />
-                                {upcomingStudySessions.length} planned
-                            </Link>
-                        </p>
-                    </div>
-                </Card>
             </div>
         </AppLayout>
     );

@@ -10,8 +10,10 @@ import { useCallback, useEffect, useState } from 'react';
 export type Appearance = 'light' | 'dark' | 'system';
 
 const APPEARANCE_KEY = 'appearance';
-const MATERIAL_THEME_KEY = 'personal_hub_material_theme_v1';
-const THEME_SYNC_EVENT = 'personal-hub:theme-changed';
+const MATERIAL_THEME_KEY = 'pcake_material_theme_v1';
+const LEGACY_MATERIAL_THEME_KEY = 'personal_hub_material_theme_v1';
+const THEME_SYNC_EVENT = 'pcake:theme-changed';
+const LEGACY_THEME_SYNC_EVENT = 'personal-hub:theme-changed';
 
 const prefersDark = () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 
@@ -30,12 +32,16 @@ const VALID_VARIANTS: SchemeVariant[] = [
 export function loadMaterialTheme(): MaterialThemeSettings {
     if (typeof window === 'undefined') return DEFAULT_THEME_SETTINGS;
     try {
-        const raw = localStorage.getItem(MATERIAL_THEME_KEY);
-        if (!raw) return DEFAULT_THEME_SETTINGS;
+        let raw = localStorage.getItem(MATERIAL_THEME_KEY);
+        if (!raw) {
+            const legacy = localStorage.getItem(LEGACY_MATERIAL_THEME_KEY);
+            if (!legacy) return DEFAULT_THEME_SETTINGS;
+            raw = legacy;
+            localStorage.setItem(MATERIAL_THEME_KEY, legacy);
+            localStorage.removeItem(LEGACY_MATERIAL_THEME_KEY);
+        }
         const parsed = JSON.parse(raw) as Partial<MaterialThemeSettings>;
-        const variant = VALID_VARIANTS.includes(parsed.variant as SchemeVariant)
-            ? (parsed.variant as SchemeVariant)
-            : DEFAULT_THEME_SETTINGS.variant;
+        const variant = VALID_VARIANTS.includes(parsed.variant as SchemeVariant) ? (parsed.variant as SchemeVariant) : DEFAULT_THEME_SETTINGS.variant;
         const contrast: ThemeContrast = parsed.contrast === 0.5 || parsed.contrast === 1 ? parsed.contrast : 0;
 
         return {
@@ -126,7 +132,11 @@ export function useAppearance() {
 
         sync();
         window.addEventListener(THEME_SYNC_EVENT, sync);
-        return () => window.removeEventListener(THEME_SYNC_EVENT, sync);
+        window.addEventListener(LEGACY_THEME_SYNC_EVENT, sync);
+        return () => {
+            window.removeEventListener(THEME_SYNC_EVENT, sync);
+            window.removeEventListener(LEGACY_THEME_SYNC_EVENT, sync);
+        };
     }, []);
 
     return { appearance, isDark, theme, updateAppearance, updateTheme, resetTheme };

@@ -1,7 +1,6 @@
 import AppearanceTabs from '@/components/appearance-tabs';
-import HeadingSmall from '@/components/heading-small';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
@@ -36,10 +35,7 @@ export default function Appearance() {
     const [uploadedSeeds, setUploadedSeeds] = useState<string[]>([]);
     const [uploadedPreview, setUploadedPreview] = useState<string | null>(null);
 
-    const palettes = useMemo(
-        () => getTonalPalettes(theme.seed, theme.variant, isDark),
-        [theme.seed, theme.variant, isDark],
-    );
+    const palettes = useMemo(() => getTonalPalettes(theme.seed, theme.variant, isDark), [theme.seed, theme.variant, isDark]);
 
     const handleWallpaperUpload = async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
@@ -61,22 +57,17 @@ export default function Appearance() {
             <Head title="Appearance" />
 
             <SettingsLayout>
-                <div className="space-y-6">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                        <HeadingSmall
-                            title="Appearance & Material You"
-                            description="One seed color generates every surface, text, and accent role with guaranteed contrast."
-                        />
-                        <Button type="button" variant="outline" size="sm" onClick={resetTheme}>
-                            <RotateCcw className="size-3.5" />
-                            Reset
-                        </Button>
-                    </div>
-
+                <div className="space-y-5">
                     <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base">Mode</CardTitle>
-                            <CardDescription>Choose Light, Dark, or follow your device.</CardDescription>
+                        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
+                            <div>
+                                <p className="eyebrow-mono text-muted-foreground">Display</p>
+                                <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Color mode</CardTitle>
+                            </div>
+                            <Button type="button" variant="ghost" size="sm" className="h-8 rounded-full px-3 text-xs" onClick={resetTheme}>
+                                <RotateCcw className="size-3.5" />
+                                Reset theme
+                            </Button>
                         </CardHeader>
                         <CardContent>
                             <AppearanceTabs />
@@ -87,11 +78,11 @@ export default function Appearance() {
                         <CardHeader className="pb-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                    <CardTitle className="text-base">Wallpaper or seed color</CardTitle>
-                                    <CardDescription>Pick a preset, upload a wallpaper, or pick any hex color.</CardDescription>
+                                    <p className="eyebrow-mono text-muted-foreground">Material You</p>
+                                    <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Wallpaper &amp; seed color</CardTitle>
                                 </div>
                                 <span
-                                    className="eyebrow-mono rounded-full px-3 py-1 font-semibold"
+                                    className="eyebrow-mono rounded-full px-2.5 py-1 font-semibold"
                                     style={{
                                         backgroundColor: 'var(--md-primary-container)',
                                         color: 'var(--md-on-primary-container)',
@@ -147,7 +138,7 @@ export default function Appearance() {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-3">
-                                <label className="surface-tile pressable inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold">
+                                <label className="surface-tile pressable inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold">
                                     <span className="size-4 rounded-full border border-black/15" style={{ backgroundColor: theme.seed }} />
                                     <span>Custom seed</span>
                                     <input
@@ -255,8 +246,8 @@ export default function Appearance() {
 
                     <Card>
                         <CardHeader className="pb-3">
-                            <CardTitle className="text-base">Generated tonal palettes</CardTitle>
-                            <CardDescription>Live HCT tones from 0 to 100 computed from your seed.</CardDescription>
+                            <p className="eyebrow-mono text-muted-foreground">HCT system</p>
+                            <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Generated tonal palettes</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3 sm:space-y-2">
                             {palettes.map((row) => (

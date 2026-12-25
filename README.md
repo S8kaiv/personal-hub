@@ -1,8 +1,8 @@
-# Personal Hub
+# Pcake
 
-**A gamified personal productivity and study management platform built with Laravel, React, TypeScript, Inertia.js, Tailwind CSS, and PostgreSQL.**
+**A warm personal hub for assignments, study sessions, notes, and everyday wins — built with Laravel, React, TypeScript, Inertia.js, Tailwind CSS, and PostgreSQL.**
 
-Personal Hub combines academic/personal organization with lightweight gamification—awarding XP, levels, and daily streaks as you complete assignments, tasks, and study sessions.
+Pcake combines academic and personal organization with lightweight gamification — awarding XP, levels, and daily streaks as you complete assignments, tasks, and study sessions.
 
 > **Status:** Active development (MVP in progress). Core authentication, gamification engine, dashboard, subjects, and assignments/tasks backend are implemented; remaining MVP modules and UI screens are being shipped incrementally.
 
@@ -49,6 +49,8 @@ Personal Hub combines academic/personal organization with lightweight gamificati
 - PostgreSQL 15+
 
 ### Installation
+The repository and local database still use the legacy `personal-hub` / `personal_hub` names.
+
 ```bash
 git clone https://github.com/S8kaiv/personal-hub.git
 cd personal-hub

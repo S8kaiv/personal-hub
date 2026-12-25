@@ -46,6 +46,10 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                         <Input
                             id="email"
                             type="email"
+                            inputMode="email"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            enterKeyHint="next"
                             required
                             autoFocus
                             tabIndex={1}
@@ -69,6 +73,7 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                         <Input
                             id="password"
                             type="password"
+                            enterKeyHint="go"
                             required
                             tabIndex={2}
                             autoComplete="current-password"

@@ -8,7 +8,10 @@ export default function AppSidebarLayout({ children }: { children: React.ReactNo
     return (
         <AppShell variant="sidebar">
             <AppSidebar />
-            <AppContent variant="sidebar" className="min-h-[100dvh] pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-24 md:pt-6 md:pb-0">
+            <AppContent
+                variant="sidebar"
+                className="min-h-dvh pt-[calc(env(safe-area-inset-top,0px)+1.25rem)] pr-[env(safe-area-inset-right,0px)] pb-[calc(env(safe-area-inset-bottom,0px)+6.5rem)] pl-[env(safe-area-inset-left,0px)] md:pt-11 md:pr-0 md:pb-8 md:pl-0"
+            >
                 {children}
             </AppContent>
             <MobileBottomNav />

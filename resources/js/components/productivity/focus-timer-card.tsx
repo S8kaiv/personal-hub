@@ -1,12 +1,15 @@
+import { ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import { AnimatedProgressRing } from '@/components/motion';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { type SharedData, type StudySession } from '@/types';
 import { router, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import { CheckCircle2, Coffee, Pause, Play, Plus, Timer, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-const STORAGE_KEY = 'personal_hub_focus_timer_v1';
+const STORAGE_KEY = 'pcake_focus_timer_v1';
+const LEGACY_STORAGE_KEY = 'personal_hub_focus_timer_v1';
 
 export interface ActiveTimerState {
     mode: 'focus' | 'break';
@@ -35,8 +38,14 @@ export function loadStoredTimer(): ActiveTimerState | null {
     if (typeof window === 'undefined') return null;
 
     try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return null;
+        let raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+            const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+            if (!legacy) return null;
+            raw = legacy;
+            window.localStorage.setItem(STORAGE_KEY, legacy);
+            window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+        }
         const parsed = JSON.parse(raw) as ActiveTimerState;
         if (typeof parsed.totalSeconds !== 'number' || typeof parsed.remainingSeconds !== 'number') {
             return null;
@@ -91,6 +100,49 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
     const breakMinutes = hub.study_session.break_minutes;
     const xpReward = hub.xp.study_session;
     const [submitting, setSubmitting] = useState(false);
+    const cardRef = useRef<HTMLDivElement | null>(null);
+
+    useIsomorphicLayoutEffect(() => {
+        const card = cardRef.current;
+        if (!card) return;
+
+        ensureGsapEases();
+
+        const mm = gsap.matchMedia();
+        mm.add(
+            {
+                normal: '(prefers-reduced-motion: no-preference)',
+                reduce: '(prefers-reduced-motion: reduce)',
+            },
+            (context) => {
+                const { reduce } = context.conditions as { normal: boolean; reduce: boolean };
+
+                if (reduce) {
+                    gsap.fromTo(card, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' });
+                    return;
+                }
+
+                const parts = card.querySelectorAll<HTMLElement>('[data-timer-part]');
+                const tl = gsap.timeline();
+                tl.fromTo(
+                    card,
+                    { opacity: 0, y: 14, scale: 0.98 },
+                    { opacity: 1, y: 0, scale: 1, duration: 0.62, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                );
+                if (parts.length > 0) {
+                    tl.fromTo(
+                        parts,
+                        { opacity: 0, y: 10 },
+                        { opacity: 1, y: 0, duration: 0.54, stagger: 0.08, ease: GSAP_EASE.out, clearProps: 'transform,opacity' },
+                        0.08,
+                    );
+                }
+            },
+            card,
+        );
+
+        return () => mm.revert();
+    }, [timer.mode, timer.sessionId]);
 
     useEffect(() => {
         saveStoredTimer(timer);
@@ -180,43 +232,46 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
     };
 
     return (
-        <div className="emph-card relative overflow-hidden rounded-[26px] p-6 shadow-md">
+        <div ref={cardRef} className="emph-card relative overflow-hidden rounded-[26px] p-6 shadow-md">
             <div className="flex flex-col items-center gap-6 md:flex-row">
-                <AnimatedProgressRing
-                    progressPct={progressPct}
-                    size={164}
-                    strokeWidth={10}
-                    strokeColor={isBreak ? 'var(--c-ok)' : 'var(--md-acc)'}
-                    className="shrink-0"
-                >
-                    <span className="tabular-num text-3xl leading-none font-medium">{formatClock(timer.remainingSeconds)}</span>
-                    <span className="mt-1.5 text-[11px] opacity-60">of {formatClock(timer.totalSeconds)}</span>
-                </AnimatedProgressRing>
+                <div data-timer-part className="shrink-0">
+                    <AnimatedProgressRing
+                        progressPct={progressPct}
+                        size={164}
+                        strokeWidth={10}
+                        strokeColor={isBreak ? 'var(--c-ok)' : 'var(--md-acc)'}
+                    >
+                        <span className="tabular-num text-3xl leading-none font-medium">{formatClock(timer.remainingSeconds)}</span>
+                        <span className="mt-1.5 text-[11px] opacity-60">of {formatClock(timer.totalSeconds)}</span>
+                    </AnimatedProgressRing>
+                </div>
 
                 <div className="flex min-w-0 flex-1 flex-col items-center text-center md:items-start md:text-left">
-                    <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
-                        <span
-                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
-                            style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
-                        >
-                            {isBreak ? <Coffee className="size-3.5" /> : <Timer className="size-3.5" />}
-                            {isBreak ? 'Recharge break' : isFinished ? 'Time up — great focus!' : timer.running ? 'Focusing now' : 'Paused'}
-                        </span>
-                        {timer.subjectName && (
+                    <div data-timer-part className="flex flex-col items-center md:items-start">
+                        <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
                             <span
                                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
                                 style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
                             >
-                                {timer.subjectColor && <span className="size-2 rounded-full" style={{ backgroundColor: timer.subjectColor }} />}
-                                {timer.subjectName}
+                                {isBreak ? <Coffee className="size-3.5" /> : <Timer className="size-3.5" />}
+                                {isBreak ? 'Recharge break' : isFinished ? 'Time up — great focus!' : timer.running ? 'Focusing now' : 'Paused'}
                             </span>
-                        )}
+                            {timer.subjectName && (
+                                <span
+                                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
+                                    style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
+                                >
+                                    {timer.subjectColor && <span className="size-2 rounded-full" style={{ backgroundColor: timer.subjectColor }} />}
+                                    {timer.subjectName}
+                                </span>
+                            )}
+                        </div>
+
+                        <h2 className="mt-3 text-xl font-semibold tracking-[-0.025em] sm:text-2xl">{timer.title}</h2>
+                        {timer.notes && <p className="mt-1 max-w-xl text-xs opacity-65">{timer.notes}</p>}
                     </div>
 
-                    <h2 className="mt-3 text-xl font-semibold tracking-[-0.025em] sm:text-2xl">{timer.title}</h2>
-                    {timer.notes && <p className="mt-1 max-w-xl text-xs opacity-65">{timer.notes}</p>}
-
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2 md:justify-start">
+                    <div data-timer-part className="mt-5 flex flex-wrap items-center justify-center gap-2 md:justify-start">
                         {!isFinished && (
                             <button
                                 type="button"
@@ -245,8 +300,7 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
                                 className="pressable inline-flex items-center gap-1 rounded-full px-3.5 py-2.5 text-xs font-semibold"
                                 style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
                             >
-                                <Plus className="size-3.5" />
-                                5 min
+                                <Plus className="size-3.5" />5 min
                             </button>
                         )}
 

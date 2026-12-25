@@ -111,7 +111,7 @@ export function SwipeableRow({ children, onComplete, completeLabel = 'Done', dis
                 dragDirectionLock
                 dragConstraints={{ left: 0, right: 112 }}
                 dragElastic={{ left: 0.08, right: 0.35 }}
-                style={{ x }}
+                style={{ x, touchAction: 'pan-y' }}
                 onDragEnd={handleDragEnd}
                 className="bg-card relative z-10 touch-pan-y"
             >
