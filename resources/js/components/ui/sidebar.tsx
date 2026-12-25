@@ -15,7 +15,6 @@ import { cn } from '@/lib/utils';
 const SIDEBAR_COOKIE_NAME = 'sidebar:state';
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = '14.5rem';
-const SIDEBAR_WIDTH_MOBILE = '18rem';
 const SIDEBAR_WIDTH_ICON = '3.5rem';
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b';
 
@@ -129,7 +128,7 @@ const SidebarProvider = React.forwardRef<
                         } as React.CSSProperties
                     }
                     className={cn(
-                        'group/sidebar-wrapper mx-auto flex min-h-svh w-full max-w-[1320px] justify-center bg-background md:gap-8 md:px-8 lg:gap-10',
+                        'group/sidebar-wrapper mx-auto flex min-h-dvh w-full max-w-[1320px] justify-center bg-background md:gap-8 md:px-8 lg:gap-10',
                         className,
                     )}
                     ref={ref}
@@ -167,16 +166,13 @@ const Sidebar = React.forwardRef<
                 <SheetContent
                     data-sidebar="sidebar"
                     data-mobile="true"
-                    className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-                    style={
-                        {
-                            '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
-                        } as React.CSSProperties
-                    }
+                    className="w-[min(18.5rem,86vw)] bg-sidebar p-0 text-sidebar-foreground"
                     side={side}
                 >
                     <SheetTitle className="sr-only">Sidebar Navigation</SheetTitle>
-                    <div className="flex h-full w-full flex-col">{children}</div>
+                    <div className="flex h-full w-full flex-col overflow-y-auto overscroll-contain px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pl-[calc(env(safe-area-inset-left,0px)+1rem)]">
+                        {children}
+                    </div>
                 </SheetContent>
             </Sheet>
         );
@@ -193,7 +189,7 @@ const Sidebar = React.forwardRef<
         >
             <div
                 className={cn(
-                    'sticky top-0 z-10 flex h-svh w-(--sidebar-width) shrink-0 py-4 transition-[width] duration-200 ease-[var(--ease-out)]',
+                    'sticky top-0 z-10 flex h-dvh w-(--sidebar-width) shrink-0 pt-9 pb-5 transition-[width] duration-200 ease-[var(--ease-out)]',
                     'group-data-[collapsible=offcanvas]:w-0 group-data-[collapsible=offcanvas]:overflow-hidden',
                     'group-data-[collapsible=icon]:w-(--sidebar-width-icon)',
                     className,
@@ -267,7 +263,7 @@ const SidebarInset = React.forwardRef<HTMLDivElement, React.ComponentProps<'main
     return (
         <main
             ref={ref}
-            className={cn('relative flex min-h-svh w-full max-w-[1000px] min-w-0 flex-1 flex-col bg-transparent', className)}
+            className={cn('relative flex min-h-dvh w-full max-w-[1000px] min-w-0 flex-1 flex-col bg-transparent', className)}
             {...props}
         />
     );

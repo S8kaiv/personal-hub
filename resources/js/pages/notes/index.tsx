@@ -1,21 +1,21 @@
 import InputError from '@/components/input-error';
 import { NoteContent } from '@/components/productivity/note-content';
 import { NoteEditor } from '@/components/productivity/note-editor';
-import { SubjectPill } from '@/components/productivity/subject-pill';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchInput } from '@/components/ui/search-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAppearance } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import { harmonizeSubjectColor } from '@/lib/material-theme';
 import { cn } from '@/lib/utils';
 import { type BreadcrumbItem, type Note, type NoteFilters, type SharedData, type SubjectSummary } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { BrainCircuit, Clock, Eye, LayoutTemplate, Lightbulb, Pencil, Pin, Plus, Trash2, X } from 'lucide-react';
+import { BrainCircuit, FileText, LayoutTemplate, Lightbulb, Pencil, Pin, Plus, Trash2, X } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -23,11 +23,24 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Notes', href: '/notes' },
 ];
 
-function formatTimestamp(iso?: string): string {
+function formatCompactDate(iso?: string): string {
     if (!iso) return 'Just now';
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return 'Just now';
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    const now = new Date();
+    const sameDay =
+        date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+    if (sameDay) {
+        return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
+    }
+    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
+}
+
+function formatFullTimestamp(iso?: string): string {
+    if (!iso) return 'Just now';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return 'Just now';
+    return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 function previewPlainText(content: string): string {
@@ -35,7 +48,10 @@ function previewPlainText(content: string): string {
         .replace(/^#{1,4}\s+/gm, '')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/\*([^*]+)\*/g, '$1')
-        .replace(/^[-*•]\s+/gm, '• ');
+        .replace(/^[-*•]\s+/gm, '• ')
+        .replace(/\n{2,}/g, ' · ')
+        .replace(/\n/g, ' ')
+        .trim();
 }
 
 interface NotesIndexProps {
@@ -46,10 +62,13 @@ interface NotesIndexProps {
 
 export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps) {
     const { hub } = usePage<SharedData>().props;
+    const { theme, isDark } = useAppearance();
     const { summary_max_length: summaryMax, content_max_length: contentMax, templates } = hub.notes;
 
     const [searchInput, setSearchInput] = useState(filters.search ?? '');
-    const [viewingNote, setViewingNote] = useState<Note | null>(null);
+    const [createModalOpen, setCreateModalOpen] = useState(false);
+    const [selectedNoteId, setSelectedNoteId] = useState<number | null>(() => notes[0]?.id ?? null);
+    const [mobileViewingNoteId, setMobileViewingNoteId] = useState<number | null>(null);
     const [editingNote, setEditingNote] = useState<Note | null>(null);
     const searchTimeoutRef = useRef<number | null>(null);
 
@@ -64,7 +83,7 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
     const createForm = useForm({
         title: '',
         summary: '',
-        subject_id: '',
+        subject_id: filters.subject_id ?? '',
         content: '',
         is_pinned: false as boolean,
     });
@@ -113,6 +132,14 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
 
     const hasActiveFilters = Boolean(filters.subject_id || filters.pinned || searchInput.trim());
 
+    const openCreateModal = () => {
+        createForm.setData({
+            ...createForm.data,
+            subject_id: createForm.data.subject_id || (filters.subject_id ?? ''),
+        });
+        setCreateModalOpen(true);
+    };
+
     const applyTemplate = (templateContent: string) => {
         if (createForm.data.content.trim() !== '' && !window.confirm('Replace your current note draft with this starter layout?')) {
             return;
@@ -131,12 +158,15 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
         }));
         createForm.post(route('notes.store'), {
             preserveScroll: true,
-            onSuccess: () => createForm.reset('title', 'summary', 'content', 'is_pinned'),
+            onSuccess: () => {
+                createForm.reset('title', 'summary', 'content', 'is_pinned');
+                setCreateModalOpen(false);
+            },
         });
     };
 
     const openEditModal = (note: Note) => {
-        setViewingNote(null);
+        setMobileViewingNoteId(null);
         setEditingNote(note);
         editForm.setData({
             title: note.title,
@@ -170,176 +200,378 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
     };
 
     const handleQuizFromNote = (note: Note) => {
-        setViewingNote(null);
+        setMobileViewingNoteId(null);
         router.post(route('exercises.generate'), { note_id: note.id, count: hub.exercises.default_batch_size }, { preserveScroll: true });
     };
 
     const handleDelete = (note: Note) => {
         if (!window.confirm(`Delete note "${note.title}"?`)) return;
-        if (viewingNote?.id === note.id) {
-            setViewingNote(null);
+        router.delete(route('notes.destroy', note.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                if (mobileViewingNoteId === note.id) setMobileViewingNoteId(null);
+                if (editingNote?.id === note.id) setEditingNote(null);
+                if (selectedNoteId === note.id) setSelectedNoteId(null);
+            },
+        });
+    };
+
+    const handleSelectNote = (note: Note) => {
+        setSelectedNoteId(note.id);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+            setMobileViewingNoteId(note.id);
         }
-        router.delete(route('notes.destroy', note.id), { preserveScroll: true });
+    };
+
+    const selectedNote = notes.find((n) => n.id === selectedNoteId) ?? notes[0] ?? null;
+    const mobileViewingNote = mobileViewingNoteId !== null ? (notes.find((n) => n.id === mobileViewingNoteId) ?? null) : null;
+
+    const pinnedNotes = notes.filter((n) => n.is_pinned);
+    const otherNotes = notes.filter((n) => !n.is_pinned);
+    const noteGroups = filters.pinned === '1'
+        ? [{ key: 'pinned', label: 'Pinned', items: notes }]
+        : [
+              ...(pinnedNotes.length > 0 ? [{ key: 'pinned', label: 'Pinned', items: pinnedNotes }] : []),
+              ...(otherNotes.length > 0 ? [{ key: 'notes', label: pinnedNotes.length > 0 ? 'Notes' : '', items: otherNotes }] : []),
+          ];
+
+    const renderNoteItem = (note: Note) => {
+        const isSelected = selectedNote?.id === note.id;
+        const tone = note.subject ? harmonizeSubjectColor(note.subject.color, theme.seed, isDark, theme.harmonize) : null;
+        const snippet = previewPlainText(note.content);
+
+        return (
+            <li key={note.id}>
+                <button
+                    type="button"
+                    onClick={() => handleSelectNote(note)}
+                    className={cn(
+                        'pressable relative flex w-full flex-col gap-1.5 rounded-[20px] border p-4 text-left transition-[background-color,border-color,box-shadow] duration-150 ease-[var(--ease-out)]',
+                        isSelected
+                            ? 'bg-card border-border/70 lg:border-primary/45 lg:bg-[var(--md-secondary-container)]/35'
+                            : 'bg-card border-border/60 hover:border-border',
+                    )}
+                >
+                    {/* Quiet top metadata line: subject dot + name on left, date + subtle pin on right */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                            {note.subject && tone ? (
+                                <>
+                                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tone.color }} />
+                                    <span className="text-muted-foreground truncate font-medium">{note.subject.name}</span>
+                                </>
+                            ) : (
+                                <span className="text-muted-foreground/75 font-medium">General</span>
+                            )}
+                        </div>
+                        <div className="text-muted-foreground/80 flex shrink-0 items-center gap-1.5 tabular-num text-[11px]">
+                            {note.is_pinned && <Pin className="text-primary size-3 fill-current" aria-label="Pinned" />}
+                            <span>{formatCompactDate(note.updated_at)}</span>
+                        </div>
+                    </div>
+
+                    {/* Crisp editorial title */}
+                    <h3 className="line-clamp-1 text-[15px] leading-snug font-semibold tracking-[-0.015em]">{note.title}</h3>
+
+                    {/* Key takeaway or clean 2-line preview */}
+                    {note.summary ? (
+                        <p className="text-foreground/80 line-clamp-2 text-xs leading-relaxed">{note.summary}</p>
+                    ) : (
+                        <p className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">{snippet}</p>
+                    )}
+                </button>
+            </li>
+        );
+    };
+
+    const renderReaderContent = (note: Note, inModal = false) => {
+        const tone = note.subject ? harmonizeSubjectColor(note.subject.color, theme.seed, isDark, theme.harmonize) : null;
+
+        return (
+            <div className="flex h-full flex-col gap-5">
+                {/* Metadata & quick action toolbar */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/50 pb-4">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {note.subject && tone && (
+                            <span
+                                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                style={{ backgroundColor: tone.container, color: tone.onContainer }}
+                            >
+                                <span className="size-1.5 rounded-full" style={{ backgroundColor: tone.color }} />
+                                {note.subject.name}
+                            </span>
+                        )}
+                        <span className="text-muted-foreground tabular-num text-xs">Updated {formatFullTimestamp(note.updated_at)}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 rounded-full"
+                            onClick={() => handleTogglePin(note)}
+                            aria-label={note.is_pinned ? 'Unpin note' : 'Pin note'}
+                            title={note.is_pinned ? 'Unpin' : 'Pin'}
+                        >
+                            <Pin className={cn('size-4', note.is_pinned ? 'text-primary fill-current' : 'text-muted-foreground')} />
+                        </Button>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-8 rounded-full"
+                            onClick={() => openEditModal(note)}
+                            aria-label="Edit note"
+                            title="Edit"
+                        >
+                            <Pencil className="size-4" />
+                        </Button>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive size-8 rounded-full"
+                            onClick={() => handleDelete(note)}
+                            aria-label="Delete note"
+                            title="Delete"
+                        >
+                            <Trash2 className="size-4" />
+                        </Button>
+                    </div>
+                </div>
+
+                {/* Editorial document body */}
+                <div className={cn('space-y-4', inModal ? 'max-h-[52dvh] overflow-y-auto overscroll-contain pr-1' : 'flex-1')}>
+                    <h2 className="text-xl leading-snug font-bold tracking-[-0.025em] sm:text-2xl">{note.title}</h2>
+
+                    {note.summary && (
+                        <div className="surface-tile flex items-start gap-2.5 rounded-2xl border-l-2 border-primary px-4 py-3 text-xs leading-relaxed sm:text-sm">
+                            <Lightbulb className="text-primary mt-0.5 size-4 shrink-0" />
+                            <div>
+                                <span className="eyebrow-mono text-muted-foreground block text-[10px]">Key takeaway</span>
+                                <p className="mt-0.5 font-medium">{note.summary}</p>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="pt-1">
+                        <NoteContent content={note.content} />
+                    </div>
+                </div>
+
+                {/* Bottom Study Action Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-4">
+                    <Button type="button" variant="outline" size="sm" className="h-9 rounded-full px-4 text-xs" onClick={() => openEditModal(note)}>
+                        <Pencil className="size-3.5" />
+                        Edit note
+                    </Button>
+                    <Button type="button" size="sm" className="h-9 rounded-full px-4 text-xs" onClick={() => handleQuizFromNote(note)}>
+                        <BrainCircuit className="size-3.5" />
+                        Quiz me on this note
+                    </Button>
+                </div>
+            </div>
+        );
     };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Notes" />
-            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
-                <div>
-                    <p className="eyebrow-mono text-muted-foreground">Learn</p>
-                    <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Notes</h1>
-                    <p className="text-muted-foreground mt-1 text-sm">
-                        Write cleanly with visual formatting and starter layouts, highlight your key takeaway, and turn any note into a quick quiz.
-                    </p>
+            <div className="flex flex-1 flex-col gap-5 px-4 pt-1 pb-10 md:px-0">
+                {/* 1. Compact single-row page header */}
+                <header className="flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="eyebrow-mono text-muted-foreground">Learn</p>
+                        <h1 className="mt-0.5 truncate text-2xl leading-[1.12] font-bold tracking-[-0.03em] sm:text-[32px]">Notes</h1>
+                    </div>
+                    <Button type="button" size="sm" className="h-9 shrink-0 rounded-full px-4 text-xs" onClick={openCreateModal}>
+                        <Plus className="size-3.5" />
+                        New note
+                    </Button>
+                </header>
+
+                {/* 2. Directly-on-canvas Search + Folder Chips (no outer card wrapper!) */}
+                <div className="space-y-3">
+                    <SearchInput
+                        value={searchInput}
+                        onValueChange={handleSearchChange}
+                        placeholder="Search notes & takeaways…"
+                        aria-label="Search notes"
+                        className="h-10"
+                    />
+
+                    <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
+                        <button
+                            type="button"
+                            onClick={() => applyFilters({ subject_id: '', pinned: '' })}
+                            className={cn(
+                                'pressable shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold',
+                                !filters.subject_id && !filters.pinned
+                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                    : 'surface-tile text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            All
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => applyFilters({ pinned: filters.pinned === '1' ? '' : '1' })}
+                            className={cn(
+                                'pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
+                                filters.pinned === '1'
+                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                    : 'surface-tile text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            <Pin className="size-3" />
+                            Pinned
+                        </button>
+
+                        {subjects.map((subject) => {
+                            const active = filters.subject_id === String(subject.id);
+                            const tone = harmonizeSubjectColor(subject.color, theme.seed, isDark, theme.harmonize);
+                            return (
+                                <button
+                                    key={subject.id}
+                                    type="button"
+                                    onClick={() => applyFilters({ subject_id: active ? '' : String(subject.id) })}
+                                    className={cn(
+                                        'pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
+                                        active
+                                            ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                            : 'surface-tile text-muted-foreground hover:text-foreground',
+                                    )}
+                                >
+                                    <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tone.color }} />
+                                    {subject.name}
+                                </button>
+                            );
+                        })}
+
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={clearFilters}
+                                className="pressable text-muted-foreground hover:text-foreground inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium"
+                            >
+                                <X className="size-3" />
+                                Clear
+                            </button>
+                        )}
+                    </div>
                 </div>
 
-                <div className="grid items-start gap-5 lg:grid-cols-12">
-                    <Card className="lg:col-span-5">
-                        <CardHeader>
-                            <CardTitle>New Note</CardTitle>
-                            <CardDescription>Format headings, bullets, and bold text visually as you type.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleCreate} className="space-y-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="note-title">Title</Label>
-                                    <Input
-                                        id="note-title"
-                                        value={createForm.data.title}
-                                        onChange={(e) => createForm.setData('title', e.target.value)}
-                                        placeholder="e.g., Chapter 4: Photosynthesis"
-                                        maxLength={160}
-                                        required
-                                    />
-                                    <InputError message={createForm.errors.title} />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="note-subject">Subject</Label>
-                                    <Select
-                                        value={createForm.data.subject_id || 'none'}
-                                        onValueChange={(v) => createForm.setData('subject_id', v === 'none' ? '' : v)}
-                                    >
-                                        <SelectTrigger id="note-subject">
-                                            <SelectValue placeholder="No subject" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="none">No subject</SelectItem>
-                                            {subjects.map((subject) => (
-                                                <SelectItem key={subject.id} value={String(subject.id)}>
-                                                    {subject.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                    <InputError message={createForm.errors.subject_id} />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <div className="flex items-center justify-between">
-                                        <Label htmlFor="note-summary">Key Takeaway (Optional)</Label>
-                                        <span className="text-muted-foreground text-xs">
-                                            {createForm.data.summary.length}/{summaryMax}
-                                        </span>
-                                    </div>
-                                    <Input
-                                        id="note-summary"
-                                        value={createForm.data.summary}
-                                        onChange={(e) => createForm.setData('summary', e.target.value)}
-                                        placeholder="Summarize the main point in 1 sentence in your own words..."
-                                        maxLength={summaryMax}
-                                    />
-                                    <InputError message={createForm.errors.summary} />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label>Starter Layouts</Label>
-                                        <span className="text-muted-foreground text-[11px]">Click to fill</span>
-                                    </div>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {templates.map((tpl) => (
-                                            <Button
-                                                key={tpl.id}
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-7 px-2.5 text-xs"
-                                                onClick={() => applyTemplate(tpl.content)}
-                                            >
-                                                <LayoutTemplate className="mr-1 size-3" />
-                                                {tpl.label}
-                                            </Button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label htmlFor="note-content">Note Details</Label>
-                                        <span className="text-muted-foreground text-xs">
-                                            {createForm.data.content.length}/{contentMax}
-                                        </span>
-                                    </div>
-
-                                    <NoteEditor
-                                        id="note-content"
-                                        value={createForm.data.content}
-                                        onChange={(next) => createForm.setData('content', next)}
-                                        placeholder="Write your notes here, or tap a Starter Layout above..."
-                                    />
-                                    <InputError message={createForm.errors.content} />
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                    <Checkbox
-                                        id="note-is-pinned"
-                                        checked={createForm.data.is_pinned}
-                                        onCheckedChange={(checked) => createForm.setData('is_pinned', checked === true)}
-                                    />
-                                    <Label htmlFor="note-is-pinned" className="cursor-pointer text-sm font-normal">
-                                        Pin this note to the top
-                                    </Label>
-                                </div>
-
-                                <Button type="submit" disabled={createForm.processing || !createForm.data.content.trim()} className="w-full">
-                                    <Plus className="mr-2 size-4" />
-                                    Save Note
+                {/* 3. Main Content: Grouped Note List (Mobile) / Apple Notes 2-Pane Split Reader (Desktop) */}
+                {notes.length === 0 ? (
+                    <Card>
+                        <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+                            <span className="surface-tile flex size-12 items-center justify-center rounded-full">
+                                <FileText className="text-primary size-5" />
+                            </span>
+                            <div className="space-y-1">
+                                <h2 className="text-base font-semibold">
+                                    {hasActiveFilters ? 'No matching notes' : 'Your library is empty'}
+                                </h2>
+                                <p className="text-muted-foreground max-w-sm text-xs leading-relaxed sm:text-sm">
+                                    {hasActiveFilters
+                                        ? 'Try clearing your search or switching subject folders.'
+                                        : 'Write clean study notes with starter layouts and turn any note into recall flashcards.'}
+                                </p>
+                            </div>
+                            {hasActiveFilters ? (
+                                <Button type="button" variant="secondary" className="mt-1 rounded-full" onClick={clearFilters}>
+                                    Clear filters
                                 </Button>
-                            </form>
+                            ) : (
+                                <Button type="button" className="mt-1 rounded-full" onClick={openCreateModal}>
+                                    <Plus className="size-4" />
+                                    Write your first note
+                                </Button>
+                            )}
                         </CardContent>
                     </Card>
+                ) : (
+                    <div className="grid items-start gap-5 lg:grid-cols-12">
+                        {/* Left Note List (full width on mobile, 4-col rail on desktop) */}
+                        <div className="space-y-5 lg:col-span-5">
+                            {noteGroups.map((group) => (
+                                <section key={group.key} className="space-y-2.5">
+                                    {group.label && (
+                                        <div className="flex items-center gap-2 px-1">
+                                            <h2 className="eyebrow-mono text-muted-foreground">{group.label}</h2>
+                                            <span className="text-muted-foreground/70 tabular-num text-[11px] font-semibold">
+                                                {group.items.length}
+                                            </span>
+                                        </div>
+                                    )}
+                                    <ul className="space-y-2.5">{group.items.map(renderNoteItem)}</ul>
+                                </section>
+                            ))}
+                        </div>
 
-                    <Card className="lg:col-span-7">
-                        <CardHeader className="space-y-4">
-                            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                                <div>
-                                    <CardTitle>Your Notes ({notes.length})</CardTitle>
-                                    <CardDescription>Click any note to read cleanly or tap Quiz Me to test your memory.</CardDescription>
-                                </div>
-                                {hasActiveFilters && (
-                                    <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                                        <X className="mr-1.5 size-3.5" />
-                                        Clear filters
-                                    </Button>
-                                )}
+                        {/* Desktop Live Reader Pane */}
+                        <aside className="hidden lg:sticky lg:top-6 lg:col-span-7 lg:block">
+                            <Card className="min-h-[460px]">
+                                <CardContent className="p-6">
+                                    {selectedNote ? (
+                                        renderReaderContent(selectedNote, false)
+                                    ) : (
+                                        <p className="text-muted-foreground py-16 text-center text-sm">Select a note to read it here.</p>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        </aside>
+                    </div>
+                )}
+            </div>
+
+            {/* Mobile Distraction-Free Reader Sheet */}
+            <Dialog open={mobileViewingNote !== null} onOpenChange={(open) => !open && setMobileViewingNoteId(null)}>
+                <DialogContent className="max-h-[88dvh] sm:max-w-2xl">
+                    <DialogHeader className="sr-only">
+                        <DialogTitle>{mobileViewingNote?.title ?? 'Note'}</DialogTitle>
+                        <DialogDescription>Read, pin, edit, or quiz yourself on this note.</DialogDescription>
+                    </DialogHeader>
+                    {mobileViewingNote && renderReaderContent(mobileViewingNote, true)}
+                </DialogContent>
+            </Dialog>
+
+            {/* New Note Studio Modal */}
+            <Dialog open={createModalOpen} onOpenChange={setCreateModalOpen}>
+                <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>New note</DialogTitle>
+                        <DialogDescription>Capture key takeaways with visual formatting or pick a starter layout.</DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleCreate} className="space-y-4">
+                        <div className="grid gap-3 sm:grid-cols-3">
+                            <div className="space-y-2 sm:col-span-2">
+                                <Label htmlFor="note-title">Title</Label>
+                                <Input
+                                    id="note-title"
+                                    value={createForm.data.title}
+                                    onChange={(e) => createForm.setData('title', e.target.value)}
+                                    placeholder="e.g., Chapter 4: Photosynthesis"
+                                    maxLength={160}
+                                    required
+                                />
+                                <InputError message={createForm.errors.title} />
                             </div>
 
-                            <div className="grid gap-2.5 sm:grid-cols-[1.4fr_1fr_1fr]">
-                                <SearchInput
-                                    value={searchInput}
-                                    onValueChange={handleSearchChange}
-                                    placeholder="Search notes & takeaways…"
-                                    aria-label="Search notes"
-                                />
-
-                                <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
-                                    <SelectTrigger aria-label="Filter by subject">
-                                        <SelectValue placeholder="All Subjects" />
+                            <div className="space-y-2">
+                                <Label htmlFor="note-subject">Subject</Label>
+                                <Select
+                                    value={createForm.data.subject_id || 'none'}
+                                    onValueChange={(v) => createForm.setData('subject_id', v === 'none' ? '' : v)}
+                                >
+                                    <SelectTrigger id="note-subject">
+                                        <SelectValue placeholder="No subject" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">All Subjects</SelectItem>
+                                        <SelectItem value="none">No subject</SelectItem>
                                         {subjects.map((subject) => (
                                             <SelectItem key={subject.id} value={String(subject.id)}>
                                                 {subject.name}
@@ -347,250 +579,99 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                         ))}
                                     </SelectContent>
                                 </Select>
-
-                                <Select value={filters.pinned || 'all'} onValueChange={(v) => applyFilters({ pinned: v === 'all' ? '' : v })}>
-                                    <SelectTrigger aria-label="Filter by pin status">
-                                        <SelectValue placeholder="All Notes" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All Notes</SelectItem>
-                                        <SelectItem value="1">Pinned Only</SelectItem>
-                                    </SelectContent>
-                                </Select>
+                                <InputError message={createForm.errors.subject_id} />
                             </div>
-                        </CardHeader>
+                        </div>
 
-                        <CardContent>
-                            {notes.length === 0 ? (
-                                <p className="text-muted-foreground py-10 text-center text-sm">
-                                    {hasActiveFilters
-                                        ? 'No notes match your current search or filters.'
-                                        : 'No notes yet. Pick a Starter Layout on the left to write your first study note!'}
-                                </p>
-                            ) : (
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    {notes.map((note) => (
-                                        <article
-                                            key={note.id}
-                                            className={cn(
-                                                'hover-lift flex flex-col justify-between rounded-[20px] border p-4',
-                                                !note.is_pinned && 'surface-tile',
-                                            )}
-                                            style={
-                                                note.is_pinned
-                                                    ? {
-                                                          backgroundColor: 'var(--md-tertiary-container)',
-                                                          color: 'var(--md-on-tertiary-container)',
-                                                          borderColor: 'var(--md-tertiary)',
-                                                      }
-                                                    : undefined
-                                            }
-                                        >
-                                            <div className="space-y-2.5">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div className="min-w-0 flex-1 space-y-1">
-                                                        <div className="flex flex-wrap items-center gap-1.5">
-                                                            {note.is_pinned && (
-                                                                <span
-                                                                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                                                                    style={{
-                                                                        backgroundColor: 'color-mix(in srgb, currentColor 13%, transparent)',
-                                                                    }}
-                                                                >
-                                                                    <Pin className="size-3" />
-                                                                    Pinned
-                                                                </span>
-                                                            )}
-                                                            <SubjectPill subject={note.subject} />
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setViewingNote(note)}
-                                                            className="line-clamp-2 text-left font-semibold hover:underline"
-                                                        >
-                                                            {note.title}
-                                                        </button>
-                                                    </div>
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="note-summary">Key takeaway (optional)</Label>
+                                <span className="text-muted-foreground tabular-num text-xs">
+                                    {createForm.data.summary.length}/{summaryMax}
+                                </span>
+                            </div>
+                            <Input
+                                id="note-summary"
+                                value={createForm.data.summary}
+                                onChange={(e) => createForm.setData('summary', e.target.value)}
+                                placeholder="Summarize the main point in 1 sentence…"
+                                maxLength={summaryMax}
+                            />
+                            <InputError message={createForm.errors.summary} />
+                        </div>
 
-                                                    <div className="flex shrink-0 items-center gap-0.5">
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="size-8"
-                                                            onClick={() => handleTogglePin(note)}
-                                                            aria-label={note.is_pinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
-                                                            title={note.is_pinned ? 'Unpin note' : 'Pin note'}
-                                                        >
-                                                            <Pin
-                                                                className={cn(
-                                                                    'size-4',
-                                                                    note.is_pinned ? 'fill-current opacity-90' : 'text-muted-foreground',
-                                                                )}
-                                                            />
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="size-8"
-                                                            onClick={() => openEditModal(note)}
-                                                            aria-label={`Edit ${note.title}`}
-                                                        >
-                                                            <Pencil className="size-4" />
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="size-8"
-                                                            onClick={() => handleDelete(note)}
-                                                            aria-label={`Delete ${note.title}`}
-                                                        >
-                                                            <Trash2 className="text-destructive size-4" />
-                                                        </Button>
-                                                    </div>
-                                                </div>
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <Label>Starter layouts</Label>
+                                <span className="text-muted-foreground text-[11px]">Tap to fill</span>
+                            </div>
+                            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                                {templates.map((tpl) => (
+                                    <button
+                                        key={tpl.id}
+                                        type="button"
+                                        className="surface-tile pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
+                                        onClick={() => applyTemplate(tpl.content)}
+                                    >
+                                        <LayoutTemplate className="size-3 opacity-75" />
+                                        {tpl.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
 
-                                                {note.summary && (
-                                                    <div
-                                                        className={cn(
-                                                            'flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed',
-                                                            !note.is_pinned && 'bg-card border-border/60',
-                                                        )}
-                                                        style={
-                                                            note.is_pinned
-                                                                ? {
-                                                                      backgroundColor: 'color-mix(in srgb, currentColor 8%, transparent)',
-                                                                      borderColor: 'color-mix(in srgb, currentColor 18%, transparent)',
-                                                                  }
-                                                                : undefined
-                                                        }
-                                                    >
-                                                        <Lightbulb className="mt-0.5 size-3.5 shrink-0 opacity-85" />
-                                                        <span className="line-clamp-2">{note.summary}</span>
-                                                    </div>
-                                                )}
-
-                                                <p
-                                                    className={cn(
-                                                        'line-clamp-3 text-xs leading-relaxed whitespace-pre-wrap',
-                                                        note.is_pinned ? 'opacity-80' : 'text-muted-foreground',
-                                                    )}
-                                                >
-                                                    {previewPlainText(note.content)}
-                                                </p>
-                                            </div>
-
-                                            <div
-                                                className="mt-4 flex items-center justify-between gap-2 border-t pt-2.5 text-xs"
-                                                style={note.is_pinned ? { borderColor: 'color-mix(in srgb, currentColor 16%, transparent)' } : undefined}
-                                            >
-                                                <span className={cn('inline-flex items-center gap-1', note.is_pinned ? 'opacity-75' : 'text-muted-foreground')}>
-                                                    <Clock className="size-3" />
-                                                    {formatTimestamp(note.updated_at)}
-                                                </span>
-                                                <div className="flex items-center gap-1">
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-7 px-2.5 text-xs"
-                                                        onClick={() => setViewingNote(note)}
-                                                    >
-                                                        <Eye className="size-3.5" />
-                                                        Read
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        className="h-7 px-2.5 text-xs"
-                                                        style={
-                                                            note.is_pinned
-                                                                ? {
-                                                                      backgroundColor: 'color-mix(in srgb, currentColor 14%, transparent)',
-                                                                      color: 'inherit',
-                                                                  }
-                                                                : undefined
-                                                        }
-                                                        onClick={() => handleQuizFromNote(note)}
-                                                    >
-                                                        <BrainCircuit className="size-3.5" />
-                                                        Quiz Me
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                        </article>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
-
-            <Dialog open={viewingNote !== null} onOpenChange={(open) => !open && setViewingNote(null)}>
-                <DialogContent className="sm:max-w-2xl">
-                    {viewingNote && (
-                        <>
-                            <DialogHeader>
-                                <div className="flex flex-wrap items-center gap-2 pb-1">
-                                    {viewingNote.is_pinned && (
-                                        <Badge variant="outline" className="border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                                            <Pin className="mr-1 size-3" />
-                                            Pinned
-                                        </Badge>
-                                    )}
-                                    <SubjectPill subject={viewingNote.subject} />
-                                </div>
-                                <DialogTitle>{viewingNote.title}</DialogTitle>
-                                <DialogDescription>Last updated {formatTimestamp(viewingNote.updated_at)}</DialogDescription>
-                            </DialogHeader>
-
-                            {viewingNote.summary && (
-                                <div className="bg-primary/5 border-primary/20 flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-sm">
-                                    <Lightbulb className="text-primary mt-0.5 size-4 shrink-0" />
-                                    <div>
-                                        <span className="font-semibold">Key Takeaway: </span>
-                                        <span>{viewingNote.summary}</span>
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="bg-muted/25 max-h-[55vh] overflow-y-auto rounded-md border p-4">
-                                <NoteContent content={viewingNote.content} />
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="note-content">Note details</Label>
+                                <span className="text-muted-foreground tabular-num text-xs">
+                                    {createForm.data.content.length}/{contentMax}
+                                </span>
                             </div>
 
-                            <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-                                <Button type="button" variant="outline" onClick={() => openEditModal(viewingNote)}>
-                                    <Pencil className="mr-1.5 size-4" />
-                                    Edit Note
-                                </Button>
-                                <div className="flex items-center gap-2">
-                                    <Button type="button" variant="secondary" onClick={() => setViewingNote(null)}>
-                                        Close
-                                    </Button>
-                                    <Button type="button" onClick={() => handleQuizFromNote(viewingNote)}>
-                                        <BrainCircuit className="mr-1.5 size-4" />
-                                        Quiz Me on This Note
-                                    </Button>
-                                </div>
-                            </DialogFooter>
-                        </>
-                    )}
+                            <NoteEditor
+                                id="note-content"
+                                value={createForm.data.content}
+                                onChange={(next) => createForm.setData('content', next)}
+                                placeholder="Write your notes here, or tap a starter layout above…"
+                                minHeightClass="min-h-[200px]"
+                            />
+                            <InputError message={createForm.errors.content} />
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <Checkbox
+                                id="note-is-pinned"
+                                checked={createForm.data.is_pinned}
+                                onCheckedChange={(checked) => createForm.setData('is_pinned', checked === true)}
+                            />
+                            <Label htmlFor="note-is-pinned" className="cursor-pointer text-sm font-normal">
+                                Pin this note to the top
+                            </Label>
+                        </div>
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setCreateModalOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={createForm.processing || !createForm.data.content.trim()}>
+                                <Plus className="size-4" />
+                                Save note
+                            </Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
 
+            {/* Edit Note Modal */}
             <Dialog open={editingNote !== null} onOpenChange={(open) => !open && setEditingNote(null)}>
-                <DialogContent className="sm:max-w-2xl">
+                <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
                     <DialogHeader>
-                        <DialogTitle>Edit Note</DialogTitle>
+                        <DialogTitle>Edit note</DialogTitle>
                         <DialogDescription>Update your title, key takeaway, subject link, or formatted details.</DialogDescription>
                     </DialogHeader>
 
                     <form onSubmit={handleUpdate} className="space-y-4">
-                        <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="grid gap-3 sm:grid-cols-3">
                             <div className="space-y-2 sm:col-span-2">
                                 <Label htmlFor="edit-note-title">Title</Label>
                                 <Input
@@ -627,8 +708,8 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
 
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
-                                <Label htmlFor="edit-note-summary">Key Takeaway (Optional)</Label>
-                                <span className="text-muted-foreground text-xs">
+                                <Label htmlFor="edit-note-summary">Key takeaway (optional)</Label>
+                                <span className="text-muted-foreground tabular-num text-xs">
                                     {editForm.data.summary.length}/{summaryMax}
                                 </span>
                             </div>
@@ -636,7 +717,7 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                                 id="edit-note-summary"
                                 value={editForm.data.summary}
                                 onChange={(e) => editForm.setData('summary', e.target.value)}
-                                placeholder="Main point in your own words..."
+                                placeholder="Main point in your own words…"
                                 maxLength={summaryMax}
                             />
                             <InputError message={editForm.errors.summary} />
@@ -644,8 +725,8 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
 
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <Label htmlFor="edit-note-content">Note Details</Label>
-                                <span className="text-muted-foreground text-xs">
+                                <Label htmlFor="edit-note-content">Note details</Label>
+                                <span className="text-muted-foreground tabular-num text-xs">
                                     {editForm.data.content.length}/{contentMax}
                                 </span>
                             </div>
@@ -671,13 +752,26 @@ export default function NotesIndex({ notes, subjects, filters }: NotesIndexProps
                             </Label>
                         </div>
 
-                        <DialogFooter className="gap-2 sm:gap-0">
-                            <Button type="button" variant="outline" onClick={() => setEditingNote(null)}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={editForm.processing || !editForm.data.content.trim()}>
-                                Save Changes
-                            </Button>
+                        <DialogFooter className="gap-2 sm:justify-between">
+                            {editingNote && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="text-destructive hover:text-destructive justify-start px-2.5 sm:mr-auto"
+                                    onClick={() => handleDelete(editingNote)}
+                                >
+                                    <Trash2 className="size-4" />
+                                    Delete
+                                </Button>
+                            )}
+                            <div className="flex items-center justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setEditingNote(null)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={editForm.processing || !editForm.data.content.trim()}>
+                                    Save changes
+                                </Button>
+                            </div>
                         </DialogFooter>
                     </form>
                 </DialogContent>

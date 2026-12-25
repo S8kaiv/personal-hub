@@ -6,7 +6,8 @@ import { router, usePage } from '@inertiajs/react';
 import { CheckCircle2, Coffee, Pause, Play, Plus, Timer, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'personal_hub_focus_timer_v1';
+const STORAGE_KEY = 'pcake_focus_timer_v1';
+const LEGACY_STORAGE_KEY = 'personal_hub_focus_timer_v1';
 
 export interface ActiveTimerState {
     mode: 'focus' | 'break';
@@ -35,8 +36,14 @@ export function loadStoredTimer(): ActiveTimerState | null {
     if (typeof window === 'undefined') return null;
 
     try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return null;
+        let raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+            const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+            if (!legacy) return null;
+            raw = legacy;
+            window.localStorage.setItem(STORAGE_KEY, legacy);
+            window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+        }
         const parsed = JSON.parse(raw) as ActiveTimerState;
         if (typeof parsed.totalSeconds !== 'number' || typeof parsed.remainingSeconds !== 'number') {
             return null;
@@ -245,8 +252,7 @@ export function FocusTimerCard({ timer, onUpdate }: FocusTimerCardProps) {
                                 className="pressable inline-flex items-center gap-1 rounded-full px-3.5 py-2.5 text-xs font-semibold"
                                 style={{ backgroundColor: 'color-mix(in srgb, var(--md-emph-on) 12%, transparent)' }}
                             >
-                                <Plus className="size-3.5" />
-                                5 min
+                                <Plus className="size-3.5" />5 min
                             </button>
                         )}
 

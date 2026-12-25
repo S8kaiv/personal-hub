@@ -1,7 +1,6 @@
 import InputError from '@/components/input-error';
 import { SwipeableRow } from '@/components/motion';
 import { PriorityBadge } from '@/components/productivity/priority-badge';
-import { SubjectPill } from '@/components/productivity/subject-pill';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
@@ -30,6 +29,7 @@ import {
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    ArrowUp,
     Calendar,
     CalendarCheck2,
     CheckCircle2,
@@ -39,6 +39,7 @@ import {
     Pencil,
     Plus,
     Repeat,
+    SlidersHorizontal,
     Sun,
     Trash2,
     TrendingUp,
@@ -102,6 +103,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
     const activeView = filters.view;
 
     const [searchInput, setSearchInput] = useState(filters.search ?? '');
+    const [filtersOpen, setFiltersOpen] = useState(Boolean(filters.subject_id));
     const [editingTask, setEditingTask] = useState<Task | null>(null);
     const searchTimeoutRef = useRef<number | null>(null);
 
@@ -263,188 +265,194 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Planner · Tasks & Habits" />
-            <div className="flex flex-1 flex-col gap-6 px-4 pt-2 pb-10 md:px-0">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                    <div>
-                        <p className="eyebrow-mono text-muted-foreground">Planner</p>
-                        <h1 className="mt-1 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Tasks &amp; Habits</h1>
-                        <p className="text-muted-foreground mt-1 text-sm">
-                            Quick-capture daily actions, triage Inbox into Today, and build habits for{' '}
-                            <span
-                                className="rounded-full px-2 py-0.5 text-xs font-bold"
-                                style={{ backgroundColor: 'var(--md-primary-container)', color: 'var(--md-on-primary-container)' }}
-                            >
-                                +{hub.xp.task} XP
-                            </span>
-                        </p>
+            <div className="flex flex-1 flex-col gap-5 px-4 pt-1 pb-10 md:px-0">
+                <header className="flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                        <p className="eyebrow-mono text-muted-foreground">Planner · +{hub.xp.task} XP</p>
+                        <h1 className="mt-0.5 truncate text-2xl leading-[1.12] font-bold tracking-[-0.03em] sm:text-[32px]">
+                            Tasks &amp; Habits
+                        </h1>
                     </div>
 
-                    <div className="surface-track inline-flex self-start rounded-full p-1">
-                        <span className="bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] rounded-full px-4 py-1.5 text-xs font-semibold">
+                    <div className="surface-track inline-flex shrink-0 rounded-full p-1">
+                        <span className="bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)] rounded-full px-3.5 py-1.5 text-xs font-semibold">
                             Tasks
                         </span>
                         <Link
                             href={route('assignments.index')}
                             prefetch
-                            className="text-muted-foreground hover:text-foreground rounded-full px-4 py-1.5 text-xs font-semibold"
+                            className="text-muted-foreground hover:text-foreground rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150"
                         >
                             Assignments
                         </Link>
                     </div>
-                </div>
+                </header>
 
+                {/* Unified Spotlight-style Quick Capture Composer (matches Today & Money Quick Log) */}
                 <Card>
-                    <CardContent className="p-4 sm:p-5">
+                    <CardContent className="space-y-3 p-5 sm:p-5">
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <p className="eyebrow-mono text-muted-foreground">Quick capture</p>
+                                <p className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">
+                                    {captureForm.data.recurrence !== 'none' ? 'Add a recurring habit' : 'Capture an action or habit'}
+                                </p>
+                            </div>
+                            <Select
+                                value={captureForm.data.subject_id || 'none'}
+                                onValueChange={(v) => captureForm.setData('subject_id', v === 'none' ? '' : v)}
+                            >
+                                <SelectTrigger
+                                    className="surface-tile h-8 w-auto max-w-[160px] shrink-0 gap-1.5 rounded-full border-0 px-3 text-xs font-medium"
+                                    aria-label="Link subject"
+                                >
+                                    <SelectValue placeholder="No subject" />
+                                </SelectTrigger>
+                                <SelectContent align="end">
+                                    <SelectItem value="none">No subject</SelectItem>
+                                    {subjects.map((subject) => (
+                                        <SelectItem key={subject.id} value={String(subject.id)}>
+                                            {subject.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
                         <form onSubmit={handleQuickCapture} className="space-y-3">
-                            <div className="surface-tile flex flex-col gap-2 rounded-2xl border border-transparent p-1.5 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25 sm:flex-row sm:items-center sm:rounded-full sm:pl-4">
+                            <div className="surface-tile flex items-center gap-2 rounded-full border border-transparent py-1.5 pr-1.5 pl-4 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25">
+                                <Plus className="text-primary size-4 shrink-0" />
                                 <Input
                                     value={captureForm.data.title}
                                     onChange={(e) => captureForm.setData('title', e.target.value)}
                                     placeholder={
                                         captureForm.data.recurrence !== 'none'
-                                            ? 'Add a recurring habit (e.g., Solve 1 problem daily)…'
-                                            : 'Quick-capture an action and press Enter…'
+                                            ? 'e.g., Solve 1 problem daily…'
+                                            : 'Add a task and press Enter…'
                                     }
                                     maxLength={160}
-                                    className="h-9 flex-1 border-0 bg-transparent px-1 shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+                                    enterKeyHint="done"
+                                    className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
                                     aria-label="Quick capture action or habit"
                                     required
                                 />
-                                <Button type="submit" size="sm" disabled={captureForm.processing || !captureForm.data.title.trim()} className="h-9 shrink-0 px-4">
-                                    <Plus className="size-4" />
-                                    {captureForm.data.recurrence !== 'none' ? 'Add habit' : 'Capture'}
+                                <Button
+                                    type="submit"
+                                    size="icon"
+                                    disabled={captureForm.processing || !captureForm.data.title.trim()}
+                                    className="size-9 shrink-0 rounded-full"
+                                    aria-label={captureForm.data.recurrence !== 'none' ? 'Add habit' : 'Capture task'}
+                                >
+                                    <ArrowUp className="size-4 stroke-[2.25]" />
                                 </Button>
                             </div>
                             <InputError message={captureForm.errors.title} />
 
-                            <div className="flex flex-wrap items-center gap-2">
-                                <div className="flex flex-wrap items-center gap-1">
-                                    {CADENCE_OPTIONS.map((opt) => (
-                                        <Button
-                                            key={opt.value}
-                                            type="button"
-                                            size="sm"
-                                            variant={captureForm.data.recurrence === opt.value ? 'secondary' : 'outline'}
-                                            className="h-7 px-3 text-xs"
-                                            onClick={() =>
-                                                captureForm.setData({
-                                                    ...captureForm.data,
-                                                    recurrence: opt.value,
-                                                    schedule_today: opt.value !== 'none' ? true : captureForm.data.schedule_today,
-                                                })
-                                            }
-                                        >
-                                            {opt.value !== 'none' && <Repeat className="size-3" />}
-                                            {opt.label}
-                                        </Button>
-                                    ))}
+                            <div className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+                                <div className="surface-track inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5">
+                                    {CADENCE_OPTIONS.map((opt) => {
+                                        const active = captureForm.data.recurrence === opt.value;
+                                        return (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                onClick={() =>
+                                                    captureForm.setData({
+                                                        ...captureForm.data,
+                                                        recurrence: opt.value,
+                                                        schedule_today: opt.value !== 'none' ? true : captureForm.data.schedule_today,
+                                                    })
+                                                }
+                                                className={cn(
+                                                    'pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+                                                    active
+                                                        ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                        : 'text-muted-foreground hover:text-foreground',
+                                                )}
+                                            >
+                                                {opt.value !== 'none' && <Repeat className="size-3" />}
+                                                {opt.label}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
 
                                 {captureForm.data.recurrence === 'none' && (
-                                    <div className="flex items-center gap-1 border-l pl-2">
-                                        <Button
+                                    <div className="surface-track inline-flex shrink-0 items-center gap-0.5 rounded-full p-0.5">
+                                        <button
                                             type="button"
-                                            size="sm"
-                                            variant={captureForm.data.schedule_today ? 'secondary' : 'outline'}
-                                            className="h-7 px-3 text-xs"
                                             onClick={() => captureForm.setData('schedule_today', true)}
+                                            className={cn(
+                                                'pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+                                                captureForm.data.schedule_today
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
                                         >
                                             <Sun className="size-3" />
                                             Today
-                                        </Button>
-                                        <Button
+                                        </button>
+                                        <button
                                             type="button"
-                                            size="sm"
-                                            variant={!captureForm.data.schedule_today ? 'secondary' : 'outline'}
-                                            className="h-7 px-3 text-xs"
                                             onClick={() => captureForm.setData('schedule_today', false)}
+                                            className={cn(
+                                                'pressable inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold',
+                                                !captureForm.data.schedule_today
+                                                    ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                    : 'text-muted-foreground hover:text-foreground',
+                                            )}
                                         >
                                             <Inbox className="size-3" />
                                             Inbox
-                                        </Button>
+                                        </button>
                                     </div>
                                 )}
-
-                                <Select
-                                    value={captureForm.data.subject_id || 'none'}
-                                    onValueChange={(v) => captureForm.setData('subject_id', v === 'none' ? '' : v)}
-                                >
-                                    <SelectTrigger className="h-7 w-[160px] rounded-full text-xs" aria-label="Link subject">
-                                        <SelectValue placeholder="No subject" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">No subject</SelectItem>
-                                        {subjects.map((subject) => (
-                                            <SelectItem key={subject.id} value={String(subject.id)}>
-                                                {subject.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-
-                                {captureForm.data.recurrence !== 'none' && (
-                                    <Input
-                                        value={captureForm.data.description}
-                                        onChange={(e) => captureForm.setData('description', e.target.value)}
-                                        placeholder="Trigger cue (e.g., After morning coffee)"
-                                        className="h-7 max-w-xs rounded-full text-xs"
-                                        maxLength={200}
-                                        aria-label="Habit trigger cue"
-                                    />
-                                )}
                             </div>
+
+                            {captureForm.data.recurrence !== 'none' && (
+                                <Input
+                                    value={captureForm.data.description}
+                                    onChange={(e) => captureForm.setData('description', e.target.value)}
+                                    placeholder="Trigger cue (e.g., After morning coffee)"
+                                    className="surface-tile h-9 rounded-full border-transparent px-4 text-base sm:max-w-md sm:text-xs"
+                                    maxLength={200}
+                                    aria-label="Habit trigger cue"
+                                />
+                            )}
                         </form>
                     </CardContent>
                 </Card>
 
                 <Card>
-                    <CardHeader className="space-y-4">
-                        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Action views">
-                                {tabs.map((tab) => {
-                                    const Icon = tab.icon;
-                                    const active = activeView === tab.id;
-
-                                    return (
-                                        <button
-                                            key={tab.id}
-                                            type="button"
-                                            role="tab"
-                                            aria-selected={active}
-                                            onClick={() => switchView(tab.id)}
-                                            className={cn(
-                                                'pressable inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
-                                                active
-                                                    ? 'bg-primary text-primary-foreground'
-                                                    : 'surface-tile text-muted-foreground hover:text-foreground',
-                                            )}
-                                        >
-                                            <Icon className="size-3.5" />
-                                            {tab.label}
-                                            <span
-                                                className={cn(
-                                                    'tabular-num rounded-full px-1.5 py-0.5 text-[10.5px] leading-none',
-                                                    active ? 'bg-primary-foreground/20' : 'surface-track',
-                                                )}
-                                            >
-                                                {tab.count}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
+                    <CardHeader className="space-y-3 pb-4">
+                        <div className="flex items-baseline justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <h2 className="text-[15px] font-semibold tracking-[-0.015em]">Your list</h2>
+                                <span className="surface-tile text-muted-foreground tabular-num rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none">
+                                    {tasks.length}
+                                </span>
                             </div>
+                            {hasListFilters && (
+                                <Button type="button" variant="ghost" size="sm" className="h-7 px-2.5 text-xs" onClick={clearFilters}>
+                                    <X className="mr-1 size-3.5" />
+                                    Clear
+                                </Button>
+                            )}
+                        </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
-                                <SearchInput
-                                    value={searchInput}
-                                    onValueChange={handleSearchChange}
-                                    placeholder="Filter list…"
-                                    containerClassName="h-9 w-full sm:w-56"
-                                    aria-label="Search actions"
-                                />
+                        {/* Search + mobile filter toggle */}
+                        <div className="flex items-center gap-2">
+                            <SearchInput
+                                value={searchInput}
+                                onValueChange={handleSearchChange}
+                                placeholder="Search tasks…"
+                                containerClassName="h-9 flex-1"
+                                aria-label="Search actions"
+                            />
 
+                            <div className="hidden sm:block">
                                 <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
-                                    <SelectTrigger className="h-9 w-[165px] rounded-full" aria-label="Filter by subject">
+                                    <SelectTrigger className="h-9 w-40 rounded-full text-xs" aria-label="Filter by subject">
                                         <SelectValue placeholder="All Subjects" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -456,14 +464,83 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                         ))}
                                     </SelectContent>
                                 </Select>
-
-                                {hasListFilters && (
-                                    <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                                        <X className="size-3.5" />
-                                        Clear
-                                    </Button>
-                                )}
                             </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setFiltersOpen((prev) => !prev)}
+                                aria-expanded={filtersOpen}
+                                aria-label="Toggle subject filter"
+                                className={cn(
+                                    'pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold sm:hidden',
+                                    filtersOpen || filters.subject_id
+                                        ? 'border-primary/40 bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                        : 'surface-tile text-muted-foreground border-transparent',
+                                )}
+                            >
+                                <SlidersHorizontal className="size-3.5" />
+                                <span>Filter</span>
+                                {filters.subject_id && (
+                                    <span className="bg-primary text-primary-foreground tabular-num flex size-4 items-center justify-center rounded-full text-[10px]">
+                                        1
+                                    </span>
+                                )}
+                            </button>
+                        </div>
+
+                        {filtersOpen && (
+                            <div className="sm:hidden">
+                                <Select value={filters.subject_id || 'all'} onValueChange={(v) => applyFilters({ subject_id: v === 'all' ? '' : v })}>
+                                    <SelectTrigger className="h-9 w-full rounded-xl text-xs" aria-label="Filter by subject">
+                                        <SelectValue placeholder="All Subjects" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Subjects</SelectItem>
+                                        {subjects.map((subject) => (
+                                            <SelectItem key={subject.id} value={String(subject.id)}>
+                                                {subject.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
+                        {/* Horizontally scrollable 1-tap view tabs */}
+                        <div className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="Action views">
+                            {tabs.map((tab) => {
+                                const Icon = tab.icon;
+                                const active = activeView === tab.id;
+
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={active}
+                                        onClick={() => switchView(tab.id)}
+                                        className={cn(
+                                            'pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold',
+                                            active
+                                                ? 'bg-[var(--md-secondary-container)] text-[var(--md-on-secondary-container)]'
+                                                : 'surface-tile text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <Icon className="size-3.5" />
+                                        {tab.label}
+                                        <span
+                                            className={cn(
+                                                'tabular-num rounded-full px-1.5 py-0.5 text-[10.5px] leading-none',
+                                                active
+                                                    ? 'bg-[var(--md-on-secondary-container)]/12'
+                                                    : 'surface-track',
+                                            )}
+                                        >
+                                            {tab.count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
 
                         {activeView === 'habits' && (
@@ -485,9 +562,9 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                     const overdue = isTaskOverdue(task, todayYmd);
                                     const locked = isRecurringLocked(task, todayYmd);
                                     const isHabit = task.recurrence !== 'none';
-                                    const barColor = task.subject
-                                        ? harmonizeSubjectColor(task.subject.color, theme.seed, isDark, theme.harmonize).color
-                                        : 'var(--md-outline-variant)';
+                                    const tones = task.subject
+                                        ? harmonizeSubjectColor(task.subject.color, theme.seed, isDark, theme.harmonize)
+                                        : null;
 
                                     return (
                                         <li key={task.id}>
@@ -498,30 +575,24 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                             >
                                                 <div
                                                     className={cn(
-                                                        'flex items-start justify-between gap-3 rounded-2xl border p-3.5',
-                                                        completed ? 'surface-tile opacity-75' : 'bg-card',
+                                                        'surface-tile group flex items-start justify-between gap-3 rounded-2xl px-3.5 py-3',
+                                                        completed && 'opacity-70',
                                                     )}
                                                     style={
                                                         overdue
                                                             ? {
-                                                                  borderColor: 'var(--md-error)',
-                                                                  backgroundColor: 'color-mix(in srgb, var(--md-error-container) 28%, var(--card))',
+                                                                  boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--md-error) 55%, transparent)',
+                                                                  backgroundColor: 'color-mix(in srgb, var(--md-error-container) 28%, var(--md-tile))',
                                                               }
                                                             : undefined
                                                     }
                                                 >
                                                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                                                        <span
-                                                            className="mt-0.5 h-8 w-1 shrink-0 rounded-full"
-                                                            style={{ backgroundColor: barColor }}
-                                                            aria-hidden="true"
-                                                        />
-
                                                         <Checkbox
                                                             checked={completed}
                                                             disabled={locked}
                                                             onCheckedChange={(checked) => handleToggleComplete(task, checked === true)}
-                                                            className="mt-0.5"
+                                                            className="mt-0.5 size-5 shrink-0"
                                                             title={locked ? `Unlocks on ${formatDueDate(task.due_date)}` : undefined}
                                                             aria-label={
                                                                 locked
@@ -530,26 +601,23 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                             }
                                                         />
 
-                                                        <div className="min-w-0 flex-1 space-y-1.5">
-                                                            <div className="flex flex-wrap items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openEditModal(task)}
+                                                            className="min-w-0 flex-1 space-y-1.5 text-left focus-visible:outline-hidden"
+                                                        >
+                                                            <div className="flex flex-wrap items-center gap-1.5">
                                                                 <span
                                                                     className={cn(
-                                                                        'text-sm font-semibold tracking-[-0.01em]',
+                                                                        'text-[14px] leading-snug font-medium tracking-[-0.01em]',
                                                                         completed && 'text-muted-foreground line-through',
                                                                     )}
                                                                 >
                                                                     {task.title}
                                                                 </span>
 
-                                                                {isHabit && (
-                                                                    <Badge variant="secondary" className="text-[11px]">
-                                                                        <Repeat className="mr-1 size-3" />
-                                                                        {RECURRENCE_LABELS[task.recurrence as Exclude<TaskRecurrence, 'none'>]}
-                                                                    </Badge>
-                                                                )}
-
                                                                 {locked && (
-                                                                    <Badge variant="outline" className="text-muted-foreground text-xs">
+                                                                    <Badge variant="outline" className="text-muted-foreground text-[11px]">
                                                                         <Lock className="mr-1 size-3" />
                                                                         Unlocks {formatDueDate(task.due_date)}
                                                                     </Badge>
@@ -557,7 +625,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
 
                                                                 {overdue && (
                                                                     <span
-                                                                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                                                                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
                                                                         style={{
                                                                             backgroundColor: 'var(--md-error-container)',
                                                                             color: 'var(--md-on-error-container)',
@@ -597,19 +665,36 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                                 </div>
                                                             )}
 
-                                                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                                                <SubjectPill subject={task.subject} />
+                                                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                                                                {task.subject && tones && (
+                                                                    <span
+                                                                        className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold"
+                                                                        style={{
+                                                                            backgroundColor: `color-mix(in srgb, ${tones.container} 65%, transparent)`,
+                                                                            color: tones.onContainer,
+                                                                        }}
+                                                                    >
+                                                                        <span className="size-1.5 rounded-full" style={{ backgroundColor: tones.color }} />
+                                                                        {task.subject.name}
+                                                                    </span>
+                                                                )}
+                                                                {isHabit && (
+                                                                    <span className="surface-track text-muted-foreground inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium">
+                                                                        <Repeat className="size-2.5" />
+                                                                        {RECURRENCE_LABELS[task.recurrence as Exclude<TaskRecurrence, 'none'>]}
+                                                                    </span>
+                                                                )}
                                                                 {task.assignment && (
-                                                                    <Badge variant="outline" className="max-w-48 text-xs">
-                                                                        <ClipboardList className="mr-1 size-3 shrink-0" />
+                                                                    <span className="surface-track text-muted-foreground inline-flex max-w-44 items-center gap-1 rounded-full px-2 py-0.5 font-medium">
+                                                                        <ClipboardList className="size-2.5 shrink-0" />
                                                                         <span className="truncate">{task.assignment.title}</span>
-                                                                    </Badge>
+                                                                    </span>
                                                                 )}
                                                                 {task.priority !== 'medium' && <PriorityBadge priority={task.priority} />}
                                                                 {task.due_date && (
                                                                     <span
                                                                         className={cn(
-                                                                            'inline-flex items-center gap-1 text-xs',
+                                                                            'inline-flex items-center gap-1',
                                                                             overdue ? 'text-destructive font-semibold' : 'text-muted-foreground',
                                                                         )}
                                                                     >
@@ -618,7 +703,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                        </div>
+                                                        </button>
                                                     </div>
 
                                                     <div className="flex shrink-0 items-center gap-1">
@@ -627,11 +712,11 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="secondary"
-                                                                className="h-8 px-3 text-xs"
+                                                                className="h-8 px-2.5 text-xs"
                                                                 onClick={() => handleSchedule(task, todayYmd)}
                                                             >
                                                                 <CalendarCheck2 className="size-3.5" />
-                                                                Do today
+                                                                <span className="hidden sm:inline">Do today</span>
                                                             </Button>
                                                         )}
 
@@ -640,7 +725,7 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="ghost"
-                                                                className="text-muted-foreground h-8 px-2.5 text-xs"
+                                                                className="text-muted-foreground hidden h-8 px-2.5 text-xs sm:inline-flex"
                                                                 onClick={() => handleSchedule(task, null)}
                                                                 title="Defer back to Inbox"
                                                             >
@@ -649,27 +734,28 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                                                             </Button>
                                                         )}
 
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="size-8"
-                                                            onClick={() => openEditModal(task)}
-                                                            aria-label={`Edit ${task.title}`}
-                                                        >
-                                                            <Pencil className="size-3.5" />
-                                                        </Button>
-
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="size-8"
-                                                            onClick={() => handleDelete(task)}
-                                                            aria-label={`Delete ${task.title}`}
-                                                        >
-                                                            <Trash2 className="text-destructive size-3.5" />
-                                                        </Button>
+                                                        <div className="hidden items-center gap-0.5 sm:flex">
+                                                            <Button
+                                                                type="button"
+                                                                size="icon"
+                                                                variant="ghost"
+                                                                className="size-8 rounded-full"
+                                                                onClick={() => openEditModal(task)}
+                                                                aria-label={`Edit ${task.title}`}
+                                                            >
+                                                                <Pencil className="size-3.5" />
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="icon"
+                                                                variant="ghost"
+                                                                className="size-8 rounded-full"
+                                                                onClick={() => handleDelete(task)}
+                                                                aria-label={`Delete ${task.title}`}
+                                                            >
+                                                                <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
+                                                            </Button>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </SwipeableRow>
@@ -784,13 +870,30 @@ export default function TasksIndex({ tasks, subjects, filters, counts, consisten
                             <InputError message={editForm.errors.description} />
                         </div>
 
-                        <DialogFooter className="gap-2 sm:gap-0">
-                            <Button type="button" variant="outline" onClick={() => setEditingTask(null)}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={editForm.processing}>
-                                Save changes
-                            </Button>
+                        <DialogFooter className="sm:justify-between">
+                            {editingTask && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive sm:mr-auto"
+                                    onClick={() => {
+                                        const target = editingTask;
+                                        setEditingTask(null);
+                                        handleDelete(target);
+                                    }}
+                                >
+                                    <Trash2 className="mr-1.5 size-4" />
+                                    Delete
+                                </Button>
+                            )}
+                            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                                <Button type="button" variant="ghost" onClick={() => setEditingTask(null)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={editForm.processing}>
+                                    Save changes
+                                </Button>
+                            </div>
                         </DialogFooter>
                     </form>
                 </DialogContent>

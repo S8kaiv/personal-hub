@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
         $colors = config('hub.colors');
 
         $user = User::query()->firstOrCreate(
-            ['email' => 'demo@personalhub.test'],
+            ['email' => 'demo@pcake.test'],
             [
                 'name' => 'Vhynce Demo',
                 'currency_code' => config('hub.finance.default_currency'),
@@ -117,6 +117,14 @@ class DatabaseSeeder extends Seeder
             'status' => StudySessionStatus::Planned,
         ]);
 
+        $demoWallet = $user->financeAccounts()->create([
+            'name' => 'GCash',
+            'kind' => \App\Enums\FinanceAccountKind::Ewallet,
+            'color' => $colors[1],
+            'initial_balance_cents' => 0,
+            'synced_at' => now(),
+        ]);
+
         $incomeCat = $user->financeCategories()->create([
             'name' => 'Freelance Web Dev',
             'type' => FinanceType::Income,
@@ -130,6 +138,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $user->financeTransactions()->create([
+            'finance_account_id' => $demoWallet->id,
             'finance_category_id' => $incomeCat->id,
             'type' => FinanceType::Income,
             'amount_cents' => FinanceTransaction::toCents(15000),
@@ -137,6 +146,7 @@ class DatabaseSeeder extends Seeder
             'occurred_on' => now()->startOfMonth()->addDays(2)->toDateString(),
         ]);
         $user->financeTransactions()->create([
+            'finance_account_id' => $demoWallet->id,
             'finance_category_id' => $foodCat->id,
             'type' => FinanceType::Expense,
             'amount_cents' => FinanceTransaction::toCents(1850.50),

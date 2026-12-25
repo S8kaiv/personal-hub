@@ -200,6 +200,8 @@ export interface FinanceSummary {
     budgeted_cents: number;
     budget_spent_cents: number;
     budget_remaining_cents: number;
+    wallet_update_income_cents?: number;
+    wallet_update_expense_cents?: number;
 }
 
 export interface FinanceFilters {

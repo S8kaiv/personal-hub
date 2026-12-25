@@ -28,7 +28,7 @@ export function NavUser() {
                     <DropdownMenuContent
                         className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-xl"
                         align="end"
-                        side={isMobile ? 'bottom' : state === 'collapsed' ? 'right' : 'bottom'}
+                        side={isMobile ? 'top' : state === 'collapsed' ? 'right' : 'bottom'}
                     >
                         <UserMenuContent user={auth.user} />
                     </DropdownMenuContent>

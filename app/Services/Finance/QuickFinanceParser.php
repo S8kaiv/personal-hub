@@ -176,7 +176,9 @@ class QuickFinanceParser
                 || preg_match('/^\s*\+/', $text) === 1;
 
             $type = $isIncome ? FinanceType::Income : FinanceType::Expense;
-            $financeAccountId = $hits[0]['account']->id ?? $defaultAccountId;
+            $financeAccountId = $hits[0]['account']->id
+                ?? $defaultAccountId
+                ?? ($accounts->count() === 1 ? $accounts->first()->id : null);
         }
 
         $categoryId = $type === FinanceType::Transfer
@@ -379,6 +381,7 @@ class QuickFinanceParser
 
         $lowerText = mb_strtolower($text);
 
+        // Pass 1: exact full category name match
         /** @var FinanceCategory $category */
         foreach ($categories as $category) {
             $catLower = mb_strtolower($category->name);
@@ -387,6 +390,40 @@ class QuickFinanceParser
             }
         }
 
+        // Pass 2: meaningful word match from the user's own category names (e.g. "freelance 5k maya" -> "Freelance Web Dev")
+        $wordStopList = ['and', 'the', 'for', 'with', 'from', 'money', 'other', 'misc', 'general', 'personal'];
+        $bestMatchId = null;
+        $bestMatchScore = 0;
+        $isTie = false;
+
+        foreach ($categories as $category) {
+            $words = preg_split('/[^a-z0-9]+/i', mb_strtolower($category->name)) ?: [];
+            $score = 0;
+
+            foreach ($words as $word) {
+                if (mb_strlen($word) < 3 || in_array($word, $wordStopList, true)) {
+                    continue;
+                }
+                $pattern = '/(?<![A-Za-z0-9])'.preg_quote($word, '/').'(?![A-Za-z0-9])/i';
+                if (preg_match($pattern, $lowerText) === 1) {
+                    $score += mb_strlen($word);
+                }
+            }
+
+            if ($score > $bestMatchScore) {
+                $bestMatchScore = $score;
+                $bestMatchId = $category->id;
+                $isTie = false;
+            } elseif ($score > 0 && $score === $bestMatchScore) {
+                $isTie = true;
+            }
+        }
+
+        if ($bestMatchId !== null && ! $isTie) {
+            return $bestMatchId;
+        }
+
+        // Pass 3: built-in keyword groups (e.g. "jollibee" -> Food, "grab" -> Transport)
         $keywordGroups = config('hub.finance.category_keywords', []);
         foreach ($keywordGroups as $groupKey => $keywords) {
             foreach ($keywords as $keyword) {

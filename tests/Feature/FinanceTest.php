@@ -180,7 +180,7 @@ class FinanceTest extends TestCase
         ]);
         $this->assertSame(156_600, $gcash->fresh()->computeLiveBalanceCents());
 
-        // 1-click "Update Balance" matches GCash to 1,500.00 without inserting fake spending transactions
+        // 1-click "Update Balance" matches GCash to 1,500.00 and logs an uncategorized balance adjustment so inflow/outflow stay synced
         $txCountBeforeSync = $user->financeTransactions()->count();
         $this->actingAs($user)
             ->patch(route('finance.accounts.sync-balance', $gcash), ['balance' => '1500.00'])
@@ -188,7 +188,15 @@ class FinanceTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame(150_000, $gcash->fresh()->computeLiveBalanceCents());
-        $this->assertSame($txCountBeforeSync, $user->financeTransactions()->count());
+        $this->assertSame($txCountBeforeSync + 1, $user->financeTransactions()->count());
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'finance_account_id' => $gcash->id,
+            'finance_category_id' => null,
+            'type' => FinanceType::Expense->value,
+            'amount_cents' => 6_600,
+            'description' => 'Balance update (GCash)',
+        ]);
 
         // Validation guards: Quick Log without number, transfer to same wallet, category on transfer
         $this->actingAs($user)
@@ -285,6 +293,122 @@ class FinanceTest extends TestCase
         $this->actingAs($user)
             ->get(route('finance.index', ['account_id' => (string) $gcash->id]))
             ->assertOk();
+    }
+
+    public function test_quick_log_defaults_to_only_wallet_when_user_has_single_wallet(): void
+    {
+        $user = User::factory()->create(['currency_code' => 'PHP']);
+        $maya = FinanceAccount::factory()->for($user)->create([
+            'name' => 'Maya',
+            'kind' => FinanceAccountKind::Ewallet,
+            'initial_balance_cents' => 100_000,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'Coffee 150'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'finance_account_id' => $maya->id,
+            'amount_cents' => 15_000,
+            'description' => 'Coffee',
+        ]);
+        $this->assertSame(85_000, $maya->fresh()->computeLiveBalanceCents());
+
+        // Shorthand word in Quick Log matches multi-word custom category ("freelance 5k maya" -> "Freelance Web Dev")
+        $freelanceCat = FinanceCategory::factory()->for($user)->create([
+            'name' => 'Freelance Web Dev',
+            'type' => FinanceType::Income,
+        ]);
+        $this->actingAs($user)
+            ->post(route('finance.quick-log'), ['entry' => 'freelance 5k maya'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('finance_transactions', [
+            'user_id' => $user->id,
+            'type' => FinanceType::Income->value,
+            'finance_account_id' => $maya->id,
+            'finance_category_id' => $freelanceCat->id,
+            'amount_cents' => 500_000,
+        ]);
+    }
+
+    public function test_summary_inflow_and_outflow_stay_synced_with_balance_updates_and_active_wallets(): void
+    {
+        $user = User::factory()->create(['currency_code' => 'PHP']);
+        $maya = FinanceAccount::factory()->for($user)->create([
+            'name' => 'Maya',
+            'kind' => FinanceAccountKind::Ewallet,
+            'initial_balance_cents' => 0,
+        ]);
+        $gcash = FinanceAccount::factory()->for($user)->create([
+            'name' => 'GCash',
+            'kind' => FinanceAccountKind::Ewallet,
+            'initial_balance_cents' => 0,
+        ]);
+
+        // Unlinked / removed-wallet entries do NOT pollute active wallet balance, inflow, or outflow
+        FinanceTransaction::factory()->for($user)->create([
+            'finance_account_id' => null,
+            'type' => FinanceType::Income,
+            'amount_cents' => 1_500_000,
+            'occurred_on' => now()->toDateString(),
+        ]);
+        FinanceTransaction::factory()->for($user)->create([
+            'finance_account_id' => null,
+            'type' => FinanceType::Expense,
+            'amount_cents' => 200_000,
+            'occurred_on' => now()->toDateString(),
+        ]);
+
+        // Update Balance on Maya: 0 -> 5,000 (+5,000 in), then 5,000 -> 4,000 (-1,000 out)
+        $this->actingAs($user)->patch(route('finance.accounts.sync-balance', $maya), ['balance' => '5000'])->assertRedirect();
+        $this->actingAs($user)->patch(route('finance.accounts.sync-balance', $maya), ['balance' => '4000'])->assertRedirect();
+
+        // Transfer 1,500 Maya -> GCash
+        FinanceTransaction::factory()->for($user)->create([
+            'finance_account_id' => $maya->id,
+            'transfer_account_id' => $gcash->id,
+            'type' => FinanceType::Transfer,
+            'amount_cents' => 150_000,
+            'occurred_on' => now()->toDateString(),
+        ]);
+
+        // All wallets view: Total Balance = 400k; In = 500k; Out = 100k; Net = 400k (unlinked ignored); wallet updates surfaced
+        $this->actingAs($user)
+            ->get(route('finance.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.total_balance_cents', 400_000)
+                ->where('summary.income_cents', 500_000)
+                ->where('summary.expense_cents', 100_000)
+                ->where('summary.net_cents', 400_000)
+                ->where('summary.wallet_update_income_cents', 500_000)
+                ->where('summary.wallet_update_expense_cents', 100_000)
+            );
+
+        // Selected wallet view (GCash): shows transfer-in as inflow (+150k)
+        $this->actingAs($user)
+            ->get(route('finance.index', ['account_id' => (string) $gcash->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.income_cents', 150_000)
+                ->where('summary.expense_cents', 0)
+                ->where('summary.net_cents', 150_000)
+            );
+
+        // Selected wallet view (Maya): +500k balance update in, -100k balance update out & -150k transfer out
+        $this->actingAs($user)
+            ->get(route('finance.index', ['account_id' => (string) $maya->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.income_cents', 500_000)
+                ->where('summary.expense_cents', 250_000)
+                ->where('summary.net_cents', 250_000)
+            );
     }
 
     public function test_user_cannot_use_or_modify_another_users_finance_records(): void
