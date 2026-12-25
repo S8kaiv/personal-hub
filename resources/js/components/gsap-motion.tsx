@@ -8,9 +8,9 @@ export const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? React.u
 let easesRegistered = false;
 
 export const GSAP_EASE = {
-    out: 'pcakeOut',
-    inOut: 'pcakeInOut',
-    drawer: 'pcakeDrawer',
+    out: 'pancakeOut',
+    inOut: 'pancakeInOut',
+    drawer: 'pancakeDrawer',
 } as const;
 
 export function ensureGsapEases(): void {

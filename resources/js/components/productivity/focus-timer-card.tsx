@@ -8,8 +8,8 @@ import gsap from 'gsap';
 import { CheckCircle2, Coffee, Pause, Play, Plus, Timer, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-const STORAGE_KEY = 'pcake_focus_timer_v1';
-const LEGACY_STORAGE_KEY = 'personal_hub_focus_timer_v1';
+const STORAGE_KEY = 'pancake_focus_timer_v1';
+const LEGACY_STORAGE_KEYS = ['pcake_focus_timer_v1', 'personal_hub_focus_timer_v1'] as const;
 
 export interface ActiveTimerState {
     mode: 'focus' | 'break';
@@ -40,11 +40,16 @@ export function loadStoredTimer(): ActiveTimerState | null {
     try {
         let raw = window.localStorage.getItem(STORAGE_KEY);
         if (!raw) {
-            const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
-            if (!legacy) return null;
-            raw = legacy;
-            window.localStorage.setItem(STORAGE_KEY, legacy);
-            window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+            for (const legacyKey of LEGACY_STORAGE_KEYS) {
+                const legacy = window.localStorage.getItem(legacyKey);
+                if (legacy) {
+                    raw = legacy;
+                    window.localStorage.setItem(STORAGE_KEY, legacy);
+                    window.localStorage.removeItem(legacyKey);
+                    break;
+                }
+            }
+            if (!raw) return null;
         }
         const parsed = JSON.parse(raw) as ActiveTimerState;
         if (typeof parsed.totalSeconds !== 'number' || typeof parsed.remainingSeconds !== 'number') {

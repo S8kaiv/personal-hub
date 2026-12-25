@@ -1,8 +1,8 @@
-# Pcake
+# Pancake
 
 **A warm personal hub for assignments, study sessions, notes, and everyday wins — built with Laravel, React, TypeScript, Inertia.js, Tailwind CSS, and PostgreSQL.**
 
-Pcake combines academic and personal organization with lightweight gamification — awarding XP, levels, and daily streaks as you complete assignments, tasks, and study sessions.
+Pancake combines academic and personal organization with lightweight gamification — awarding XP, levels, and daily streaks as you complete assignments, tasks, and study sessions.
 
 > **Status:** Active development (MVP in progress). Core authentication, gamification engine, dashboard, subjects, and assignments/tasks backend are implemented; remaining MVP modules and UI screens are being shipped incrementally.
 

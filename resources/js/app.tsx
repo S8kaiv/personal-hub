@@ -16,7 +16,7 @@ type InertiaPageComponent = React.ComponentType & {
     layout?: (page: React.ReactNode) => React.ReactNode;
 };
 
-const appName = import.meta.env.VITE_APP_NAME || 'Pcake';
+const appName = import.meta.env.VITE_APP_NAME || 'Pancake';
 
 function usesAppShell(name: string): boolean {
     return name !== 'welcome' && !name.startsWith('auth/');

@@ -9,9 +9,9 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-        <meta name="apple-mobile-web-app-title" content="{{ config('app.name', 'Pcake') }}">
+        <meta name="apple-mobile-web-app-title" content="{{ config('app.name', 'Pancake') }}">
 
-        <title inertia>{{ config('app.name', 'Pcake') }}</title>
+        <title inertia>{{ config('app.name', 'Pancake') }}</title>
 
         <link rel="icon" href="/favicon.ico" sizes="48x48">
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
