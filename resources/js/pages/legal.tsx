@@ -197,14 +197,14 @@ export default function Legal({ page, supportEmail }: LegalProps) {
                 }}
             />
 
-            <header className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-6 md:px-10">
+            <header className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-6 md:px-10">
                 <Link href={route('home')} className="rounded-xl text-[#2D1A10] dark:text-[#FFF1E0]">
                     <AppLogo />
                 </Link>
 
                 <nav
                     aria-label="Legal and support pages"
-                    className="order-3 flex w-full items-center gap-1 overflow-x-auto rounded-full border border-[#DFCBB0] bg-[#FFF9F0]/95 p-1 shadow-[0_6px_18px_-12px_rgba(45,26,16,0.22)] backdrop-blur-xs sm:order-2 sm:w-auto dark:border-[#4F382B] dark:bg-[#271912]/95"
+                    className="order-3 flex w-full items-center gap-1 overflow-x-auto rounded-full border border-[#DFCBB0] bg-[#FFF9F0]/95 p-1 shadow-[0_6px_18px_-12px_rgba(45,26,16,0.22)] backdrop-blur-xs lg:order-2 lg:w-auto dark:border-[#4F382B] dark:bg-[#271912]/95"
                 >
                     {NAV_TABS.map((tab) => {
                         const active = tab.key === page;
@@ -226,7 +226,7 @@ export default function Legal({ page, supportEmail }: LegalProps) {
                     })}
                 </nav>
 
-                <div className="order-2 flex items-center gap-2 sm:order-3">
+                <div className="order-2 flex items-center gap-2 lg:order-3">
                     <Button
                         type="button"
                         variant="ghost"
@@ -238,11 +238,24 @@ export default function Legal({ page, supportEmail }: LegalProps) {
                     >
                         {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
                     </Button>
-                    <Button asChild size="sm" className="pressable rounded-full bg-[#B33F53] px-4 font-bold text-white hover:bg-[#9E3547]">
-                        <Link href={auth?.user ? route('dashboard') : route('login')}>
-                            {auth?.user ? 'Dashboard' : 'Sign in'}
-                        </Link>
-                    </Button>
+                    {auth?.user ? (
+                        <Button asChild className="bg-[#B33F53] text-white hover:bg-[#9E3547]">
+                            <Link href={route('dashboard')}>Dashboard</Link>
+                        </Button>
+                    ) : (
+                        <>
+                            <Button
+                                asChild
+                                variant="ghost"
+                                className="text-[#2D1A10] hover:bg-[#F5E9D6] dark:text-[#FFF1E0] dark:hover:bg-[#33221A]"
+                            >
+                                <Link href={route('login')}>Log in</Link>
+                            </Button>
+                            <Button asChild className="bg-[#B33F53] text-white hover:bg-[#9E3547]">
+                                <Link href={route('register')}>Get started</Link>
+                            </Button>
+                        </>
+                    )}
                 </div>
             </header>
 
@@ -575,7 +588,7 @@ export default function Legal({ page, supportEmail }: LegalProps) {
                 )}
             </main>
 
-            <footer className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs sm:flex-row sm:px-6 md:px-10">
+            <footer className="relative z-10 mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-6 py-6 text-xs sm:flex-row md:px-10">
                 <span className="text-[#553E30] dark:text-[#DFC9B4]">Pancake · a warm little hub.</span>
                 <div className="flex flex-wrap items-center gap-4 text-[#553E30] dark:text-[#DFC9B4]">
                     {NAV_TABS.map((tab) => (
