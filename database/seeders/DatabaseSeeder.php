@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\FinanceAccountKind;
 use App\Enums\FinanceType;
 use App\Enums\Priority;
 use App\Enums\StudySessionStatus;
@@ -17,20 +18,42 @@ class DatabaseSeeder extends Seeder
 {
     public function run(CompletionService $completion, ExerciseGeneratorService $exercises): void
     {
+        $this->seedForCredentials(
+            $completion,
+            $exercises,
+            email: 'demo@pancake.test',
+            password: 'password',
+            name: 'Vhynce Demo',
+        );
+    }
+
+    public function seedForCredentials(
+        CompletionService $completion,
+        ExerciseGeneratorService $exercises,
+        string $email,
+        string $password,
+        string $name = 'Pancake Reviewer',
+    ): User {
         $colors = config('hub.colors');
 
         $user = User::query()->firstOrCreate(
-            ['email' => 'demo@pancake.test'],
+            ['email' => $email],
             [
-                'name' => 'Vhynce Demo',
+                'name' => $name,
                 'currency_code' => config('hub.finance.default_currency'),
-                'password' => 'password',
-                'email_verified_at' => now(),
+                'password' => $password,
             ],
         );
 
+        if ($user->email_verified_at === null || $user->onboarded_at === null) {
+            $user->forceFill([
+                'email_verified_at' => $user->email_verified_at ?? now(),
+                'onboarded_at' => $user->onboarded_at ?? now(),
+            ])->save();
+        }
+
         if ($user->subjects()->exists()) {
-            return;
+            return $user;
         }
 
         $dbSubject = $user->subjects()->create([
@@ -119,7 +142,7 @@ class DatabaseSeeder extends Seeder
 
         $demoWallet = $user->financeAccounts()->create([
             'name' => 'GCash',
-            'kind' => \App\Enums\FinanceAccountKind::Ewallet,
+            'kind' => FinanceAccountKind::Ewallet,
             'color' => $colors[1],
             'initial_balance_cents' => 0,
             'synced_at' => now(),
@@ -155,5 +178,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $exercises->generate($user, $dbSubject->id);
+
+        return $user;
     }
 }

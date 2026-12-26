@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'support_email' => env('SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS', 'hello@example.com')),
+
     'colors' => [
         '#6366f1',
         '#0ea5e9',

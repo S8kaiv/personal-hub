@@ -204,7 +204,20 @@ export default function Welcome() {
 
             <footer className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-6 py-6 text-xs sm:flex-row md:px-10">
                 <span className="text-muted-foreground">Pancake · a warm little hub.</span>
-                <span className="text-muted-foreground">Made for steady days, not perfect ones.</span>
+                <div className="text-muted-foreground flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+                    <Link href={route('legal.privacy')} className="hover:text-foreground transition-colors">
+                        Privacy
+                    </Link>
+                    <Link href={route('legal.terms')} className="hover:text-foreground transition-colors">
+                        Terms
+                    </Link>
+                    <Link href={route('legal.support')} className="hover:text-foreground transition-colors">
+                        Support
+                    </Link>
+                    <Link href={route('legal.account-deletion')} className="hover:text-foreground transition-colors">
+                        Delete account
+                    </Link>
+                </div>
             </footer>
         </BrandScope>
     );
