@@ -1,4 +1,4 @@
-import { CollapsibleReveal } from '@/components/gsap-motion';
+import { CollapsibleReveal, ensureGsapEases, GSAP_EASE, prefersReducedMotion } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +21,7 @@ import {
     type SharedData,
 } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import gsap from 'gsap';
 import {
     ArrowDownRight,
     ArrowLeftRight,
@@ -211,6 +212,10 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
     const [filtersOpen, setFiltersOpen] = useState(Boolean(filters.account_id || filters.category_id));
     const [activeWalletSlide, setActiveWalletSlide] = useState(0);
     const walletCarouselRef = useRef<HTMLDivElement | null>(null);
+    const walletSlideIndexRef = useRef(0);
+    const walletScrollRafRef = useRef<number | null>(null);
+    const walletScrollTweenRef = useRef<gsap.core.Tween | null>(null);
+    const walletScrollTargetRef = useRef<number | null>(null);
     const [logModalOpen, setLogModalOpen] = useState(false);
     const [accountModalOpen, setAccountModalOpen] = useState(false);
     const [categoryModalOpen, setCategoryModalOpen] = useState(false);
@@ -554,26 +559,88 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
     const isOverBudget = summary.budget_remaining_cents < 0;
     const cappedByBalance = hasWallets && !isOverBudget && availableCashCents < summary.budget_remaining_cents;
     const safeToSpendCents = hasWallets ? Math.min(summary.budget_remaining_cents, availableCashCents) : summary.budget_remaining_cents;
-    const handleWalletCarouselScroll = () => {
+    useEffect(() => {
+        return () => {
+            walletScrollTweenRef.current?.kill();
+            if (walletScrollRafRef.current !== null) {
+                window.cancelAnimationFrame(walletScrollRafRef.current);
+            }
+        };
+    }, []);
+
+    const cancelWalletScrollTween = () => {
+        if (!walletScrollTweenRef.current) return;
+        walletScrollTweenRef.current.kill();
+        walletScrollTweenRef.current = null;
+        walletScrollTargetRef.current = null;
+        if (walletCarouselRef.current) {
+            walletCarouselRef.current.style.scrollSnapType = '';
+        }
+    };
+
+    const animateWalletCarouselTo = (targetLeft: number) => {
         const el = walletCarouselRef.current;
         if (!el) return;
-        const slides = Array.from(el.children) as HTMLElement[];
-        if (slides.length === 0) return;
 
-        const containerCenter = el.scrollLeft + el.clientWidth / 2;
-        let closestIndex = 0;
-        let closestDist = Infinity;
+        const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+        const clamped = Math.max(0, Math.min(maxScroll, targetLeft));
 
-        slides.forEach((slide, index) => {
-            const slideCenter = slide.offsetLeft + slide.offsetWidth / 2;
-            const dist = Math.abs(containerCenter - slideCenter);
-            if (dist < closestDist) {
-                closestDist = dist;
-                closestIndex = index;
+        if (prefersReducedMotion()) {
+            cancelWalletScrollTween();
+            el.scrollLeft = clamped;
+            return;
+        }
+
+        ensureGsapEases();
+        walletScrollTweenRef.current?.kill();
+        walletScrollTargetRef.current = clamped;
+        el.style.scrollSnapType = 'none';
+
+        walletScrollTweenRef.current = gsap.to(el, {
+            scrollLeft: clamped,
+            duration: 0.42,
+            ease: GSAP_EASE.out,
+            overwrite: 'auto',
+            onComplete: () => {
+                walletScrollTweenRef.current = null;
+                walletScrollTargetRef.current = null;
+                el.style.scrollSnapType = '';
+            },
+        });
+    };
+
+    const handleWalletCarouselScroll = () => {
+        // Mobile slide counter & pagination dots are sm:hidden — skip layout reads & state updates on desktop.
+        if (typeof window === 'undefined' || window.innerWidth >= 640) return;
+        if (walletScrollRafRef.current !== null) return;
+
+        walletScrollRafRef.current = window.requestAnimationFrame(() => {
+            walletScrollRafRef.current = null;
+            const el = walletCarouselRef.current;
+            if (!el) return;
+
+            const slides = Array.from(el.children) as HTMLElement[];
+            if (slides.length === 0) return;
+
+            const containerCenter = el.scrollLeft + el.clientWidth / 2;
+            let closestIndex = 0;
+            let closestDist = Infinity;
+
+            for (let index = 0; index < slides.length; index++) {
+                const slide = slides[index];
+                const slideCenter = slide.offsetLeft + slide.offsetWidth / 2;
+                const dist = Math.abs(containerCenter - slideCenter);
+                if (dist < closestDist) {
+                    closestDist = dist;
+                    closestIndex = index;
+                }
+            }
+
+            if (closestIndex !== walletSlideIndexRef.current) {
+                walletSlideIndexRef.current = closestIndex;
+                setActiveWalletSlide(closestIndex);
             }
         });
-
-        setActiveWalletSlide(closestIndex);
     };
 
     const scrollWalletCarouselTo = (index: number) => {
@@ -583,16 +650,18 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
         if (!target) return;
 
         const left = target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2;
-        el.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+        walletSlideIndexRef.current = index;
         setActiveWalletSlide(index);
+        animateWalletCarouselTo(left);
     };
 
     const stepWalletCarousel = (delta: -1 | 1) => {
         const el = walletCarouselRef.current;
         if (!el) return;
         const firstCard = el.children[0] as HTMLElement | undefined;
-        const stepPx = (firstCard?.offsetWidth ?? 300) + 12;
-        el.scrollBy({ left: delta * stepPx, behavior: 'smooth' });
+        const stepPx = (firstCard?.offsetWidth ?? 304) + 12;
+        const baseLeft = walletScrollTargetRef.current ?? el.scrollLeft;
+        animateWalletCarouselTo(baseLeft + delta * stepPx);
     };
 
     const safeBarPct = isOverBudget
@@ -913,11 +982,13 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                             </div>
                         </div>
 
-                        {/* Horizontal snap carousel: 1 physical card at a time on mobile, sleek card deck on desktop */}
+                        {/* Horizontal snap carousel: 1 physical card at a time on mobile, free smooth card deck on desktop */}
                         <div
                             ref={walletCarouselRef}
                             onScroll={handleWalletCarouselScroll}
-                            className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 sm:mx-0 sm:px-0"
+                            onWheel={cancelWalletScrollTween}
+                            onTouchStart={cancelWalletScrollTween}
+                            className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 sm:mx-0 sm:snap-none sm:px-0"
                         >
                             {accounts.map((account) => {
                                 const meta = KIND_META[account.kind];
@@ -928,10 +999,11 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                                     <div
                                         key={account.id}
                                         className={cn(
-                                            'relative flex min-h-[188px] w-[calc(100%-1.5rem)] shrink-0 snap-center snap-always flex-col justify-between overflow-hidden rounded-[24px] border p-5 transition-[border-color,box-shadow,transform] duration-200 ease-[var(--ease-out)] sm:w-[304px] sm:snap-start',
+                                            'relative flex min-h-[188px] w-[calc(100%-1.5rem)] shrink-0 snap-center snap-always flex-col justify-between overflow-hidden rounded-[24px] border p-5 transition-[transform,border-color] duration-200 ease-[var(--ease-out)] sm:w-[304px] sm:snap-align-none',
                                             isSelected && 'border-primary ring-2 ring-primary/25',
                                         )}
                                         style={{
+                                            contain: 'layout paint',
                                             backgroundImage: `radial-gradient(circle at 92% 10%, color-mix(in srgb, ${account.color} 30%, transparent) 0%, transparent 56%), linear-gradient(150deg, color-mix(in srgb, ${account.color} 15%, var(--md-card)) 0%, var(--md-card) 72%)`,
                                             borderColor: isSelected ? undefined : `color-mix(in srgb, ${account.color} 26%, var(--border))`,
                                         }}
@@ -1033,7 +1105,7 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                             <button
                                 type="button"
                                 onClick={() => setAccountModalOpen(true)}
-                                className="pressable hover:border-primary/50 hover:bg-muted/30 flex min-h-[188px] w-[calc(100%-1.5rem)] shrink-0 snap-center snap-always flex-col items-center justify-center gap-2.5 rounded-[24px] border border-dashed border-border/80 bg-card/40 p-5 text-center transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] sm:w-[220px] sm:snap-start"
+                                className="pressable hover:border-primary/50 hover:bg-muted/30 flex min-h-[188px] w-[calc(100%-1.5rem)] shrink-0 snap-center snap-always flex-col items-center justify-center gap-2.5 rounded-[24px] border border-dashed border-border/80 bg-card/40 p-5 text-center transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] sm:w-[220px] sm:snap-align-none"
                             >
                                 <span className="surface-tile flex size-11 items-center justify-center rounded-full">
                                     <Plus className="text-primary size-5" />
