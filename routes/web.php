@@ -19,6 +19,13 @@ Route::get('/', function () {
     return Inertia::render('welcome');
 })->name('home');
 
+foreach (['privacy', 'terms', 'support', 'account-deletion'] as $legalPage) {
+    Route::get($legalPage, fn () => Inertia::render('legal', [
+        'page' => $legalPage,
+        'supportEmail' => (string) config('hub.support_email'),
+    ]))->name("legal.{$legalPage}");
+}
+
 Route::middleware(['auth'])->group(function () {
     Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
     Route::post('onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');

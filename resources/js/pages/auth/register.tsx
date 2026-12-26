@@ -205,6 +205,18 @@ export default function Register() {
                     Create account
                 </Button>
 
+                <p className="text-muted-foreground/85 text-center text-[11px] leading-relaxed">
+                    By creating an account, you agree to our{' '}
+                    <Link href={route('legal.terms')} className="text-foreground/85 underline underline-offset-2 hover:text-primary">
+                        Terms
+                    </Link>{' '}
+                    and{' '}
+                    <Link href={route('legal.privacy')} className="text-foreground/85 underline underline-offset-2 hover:text-primary">
+                        Privacy Policy
+                    </Link>
+                    .
+                </p>
+
                 <p className="text-muted-foreground pt-1 text-center text-xs">
                     Already have an account?{' '}
                     <Link href={route('login')} prefetch className="text-primary font-bold hover:underline">

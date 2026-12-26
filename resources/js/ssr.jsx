@@ -7,7 +7,7 @@ import createServer from '@inertiajs/react/server';
 import ReactDOMServer from 'react-dom/server';
 
 function usesAppShell(name) {
-    return name !== 'welcome' && name !== 'onboarding' && !name.startsWith('auth/');
+    return name !== 'welcome' && name !== 'onboarding' && name !== 'legal' && !name.startsWith('auth/');
 }
 
 createServer((page) =>
