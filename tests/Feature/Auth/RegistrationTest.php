@@ -26,6 +26,7 @@ class RegistrationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
+        $this->assertNotNull(auth()->user()?->remember_token);
         $response->assertRedirect(route('onboarding.show', absolute: false));
     }
 }
