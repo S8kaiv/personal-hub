@@ -87,9 +87,10 @@ class CurrencyConversionService
     /**
      * Atomically convert all of a user's stored finance amounts from one currency to another.
      *
+     * @param  array{rate: float, source: 'live'|'fallback', as_of: ?string}|null  $prefetchedRate
      * @return array{converted: bool, rate: float, source: 'live'|'fallback', as_of: ?string, accounts: int, transactions: int, categories: int}
      */
-    public function convertUserAmounts(User $user, string $from, string $to): array
+    public function convertUserAmounts(User $user, string $from, string $to, ?array $prefetchedRate = null): array
     {
         $fromCode = strtoupper($from);
         $toCode = strtoupper($to);
@@ -106,44 +107,36 @@ class CurrencyConversionService
             ];
         }
 
-        $rateInfo = $this->getRate($fromCode, $toCode);
+        $rateInfo = $prefetchedRate ?? $this->getRate($fromCode, $toCode);
         $rate = $rateInfo['rate'];
 
         $counts = DB::transaction(function () use ($user, $rate): array {
-            $accountsUpdated = 0;
-            FinanceAccount::query()
+            $now = now();
+
+            $accountsUpdated = FinanceAccount::query()
                 ->where('user_id', $user->id)
-                ->get()
-                ->each(function (FinanceAccount $account) use ($rate, &$accountsUpdated): void {
-                    if ($account->initial_balance_cents === 0) {
-                        return;
-                    }
+                ->where('initial_balance_cents', '!=', 0)
+                ->update([
+                    'initial_balance_cents' => DB::raw('ROUND(initial_balance_cents * '.sprintf('%.10F', $rate).')'),
+                    'updated_at' => $now,
+                ]);
 
-                    $account->initial_balance_cents = (int) round($account->initial_balance_cents * $rate);
-                    $account->save();
-                    $accountsUpdated++;
-                });
+            $rateLiteral = sprintf('%.10F', $rate);
 
-            $transactionsUpdated = 0;
-            FinanceTransaction::query()
+            $transactionsUpdated = FinanceTransaction::query()
                 ->where('user_id', $user->id)
-                ->get()
-                ->each(function (FinanceTransaction $tx) use ($rate, &$transactionsUpdated): void {
-                    $tx->amount_cents = max(1, (int) round($tx->amount_cents * $rate));
-                    $tx->save();
-                    $transactionsUpdated++;
-                });
+                ->update([
+                    'amount_cents' => DB::raw("CASE WHEN ROUND(amount_cents * {$rateLiteral}) < 1 THEN 1 ELSE ROUND(amount_cents * {$rateLiteral}) END"),
+                    'updated_at' => $now,
+                ]);
 
-            $categoriesUpdated = 0;
-            FinanceCategory::query()
+            $categoriesUpdated = FinanceCategory::query()
                 ->where('user_id', $user->id)
                 ->whereNotNull('monthly_budget_cents')
-                ->get()
-                ->each(function (FinanceCategory $category) use ($rate, &$categoriesUpdated): void {
-                    $category->monthly_budget_cents = max(1, (int) round($category->monthly_budget_cents * $rate));
-                    $category->save();
-                    $categoriesUpdated++;
-                });
+                ->update([
+                    'monthly_budget_cents' => DB::raw("CASE WHEN ROUND(monthly_budget_cents * {$rateLiteral}) < 1 THEN 1 ELSE ROUND(monthly_budget_cents * {$rateLiteral}) END"),
+                    'updated_at' => $now,
+                ]);
 
             return [
                 'accounts' => $accountsUpdated,

@@ -54,7 +54,7 @@ class UpdateTaskRequest extends FormRequest
                 $recurrence = TaskRecurrence::tryFrom((string) $this->input('recurrence'));
                 $dueDate = $this->filled('due_date') ? Carbon::parse((string) $this->input('due_date')) : null;
 
-                if ($recurrence !== null && Task::isFutureRecurringDate($recurrence, $dueDate)) {
+                if ($recurrence !== null && Task::isFutureRecurringDate($recurrence, $dueDate, $this->user()->localNow())) {
                     $validator->errors()->add('status', 'Future recurring tasks cannot be completed before their due date.');
                 }
             },

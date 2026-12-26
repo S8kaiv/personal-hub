@@ -9,9 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Transition } from '@headlessui/react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowRightLeft } from 'lucide-react';
+import { ArrowRightLeft, Download, LifeBuoy } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -212,17 +211,58 @@ export default function Profile({ mustVerifyEmail, status, currencyRates, hasFin
                                     Save changes
                                 </Button>
 
-                                <Transition
-                                    show={recentlySuccessful}
-                                    enter="transition ease-in-out"
-                                    enterFrom="opacity-0"
-                                    leave="transition ease-in-out"
-                                    leaveTo="opacity-0"
+                                <p
+                                    aria-live="polite"
+                                    className={`text-muted-foreground text-xs font-medium transition-opacity duration-200 ${
+                                        recentlySuccessful ? 'opacity-100' : 'pointer-events-none opacity-0'
+                                    }`}
                                 >
-                                    <p className="text-muted-foreground text-xs font-medium">Saved</p>
-                                </Transition>
+                                    Saved
+                                </p>
                             </div>
                         </form>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader className="pb-3">
+                        <p className="eyebrow-mono text-muted-foreground">Data &amp; Help</p>
+                        <CardTitle className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Export &amp; support</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 sm:grid-cols-2">
+                        <div className="surface-tile flex flex-col justify-between gap-3 rounded-2xl p-4">
+                            <div className="space-y-1">
+                                <p className="text-xs font-semibold">Export my data</p>
+                                <p className="text-muted-foreground text-[11px] leading-relaxed">
+                                    Download a JSON copy of your subjects, tasks, notes, study sessions, and finance logs anytime.
+                                </p>
+                            </div>
+                            <div>
+                                <Button asChild variant="secondary" size="sm" className="pressable rounded-full">
+                                    <a href={route('profile.export')} download>
+                                        <Download className="size-3.5" />
+                                        Download JSON
+                                    </a>
+                                </Button>
+                            </div>
+                        </div>
+
+                        <div className="surface-tile flex flex-col justify-between gap-3 rounded-2xl p-4">
+                            <div className="space-y-1">
+                                <p className="text-xs font-semibold">Support &amp; feedback</p>
+                                <p className="text-muted-foreground text-[11px] leading-relaxed">
+                                    Spotted a bug or have an idea? Reach us directly without ticket portals.
+                                </p>
+                            </div>
+                            <div>
+                                <Button asChild variant="outline" size="sm" className="pressable rounded-full">
+                                    <Link href={route('legal.support')}>
+                                        <LifeBuoy className="size-3.5" />
+                                        Report a bug / Support
+                                    </Link>
+                                </Button>
+                            </div>
+                        </div>
                     </CardContent>
                 </Card>
 

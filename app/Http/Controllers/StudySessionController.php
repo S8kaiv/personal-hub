@@ -218,9 +218,10 @@ class StudySessionController extends Controller
         }
 
         // 2. Weak-area subjects without a planned session today
+        $localNow = $user->localNow();
         $plannedSubjectIdsToday = $user->studySessions()
             ->where('status', StudySessionStatus::Planned->value)
-            ->whereBetween('scheduled_at', [now()->startOfDay(), now()->endOfDay()])
+            ->whereBetween('scheduled_at', [$localNow->startOfDay()->utc(), $localNow->endOfDay()->utc()])
             ->whereNotNull('subject_id')
             ->pluck('subject_id')
             ->flip();

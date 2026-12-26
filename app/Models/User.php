@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -57,6 +58,20 @@ class User extends Authenticatable
             'longest_streak' => 'integer',
             'last_activity_date' => 'date',
         ];
+    }
+
+    public function localTimezone(): string
+    {
+        if ($this->timezone && in_array($this->timezone, timezone_identifiers_list(), true)) {
+            return $this->timezone;
+        }
+
+        return (string) config('app.timezone', 'UTC');
+    }
+
+    public function localNow(): CarbonImmutable
+    {
+        return CarbonImmutable::now($this->localTimezone());
     }
 
     public function subjects(): HasMany

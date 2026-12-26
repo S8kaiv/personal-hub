@@ -246,4 +246,21 @@ class ProfileUpdateTest extends TestCase
         $this->assertSame('USD', $user->fresh()->currency_code);
         $this->assertSame((int) round(10_000 * round(1.0 / 58.0, 6)), $account->fresh()->initial_balance_cents);
     }
+
+    public function test_changing_currency_with_no_finance_records_succeeds_without_conversion_flash()
+    {
+        $user = User::factory()->create(['currency_code' => 'PHP']);
+
+        $this->actingAs($user)
+            ->patch('/settings/profile', [
+                'name' => $user->name,
+                'email' => $user->email,
+                'currency_code' => 'USD',
+                'convert_existing_amounts' => true,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionMissing('success');
+
+        $this->assertSame('USD', $user->fresh()->currency_code);
+    }
 }

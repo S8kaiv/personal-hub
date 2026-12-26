@@ -6,7 +6,6 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { type BreadcrumbItem } from '@/types';
-import { Transition } from '@headlessui/react';
 import { Head, useForm } from '@inertiajs/react';
 import { type FormEventHandler, useRef } from 'react';
 
@@ -114,15 +113,14 @@ export default function Password() {
                                     Save password
                                 </Button>
 
-                                <Transition
-                                    show={recentlySuccessful}
-                                    enter="transition ease-in-out"
-                                    enterFrom="opacity-0"
-                                    leave="transition ease-in-out"
-                                    leaveTo="opacity-0"
+                                <p
+                                    aria-live="polite"
+                                    className={`text-muted-foreground text-xs font-medium transition-opacity duration-200 ${
+                                        recentlySuccessful ? 'opacity-100' : 'pointer-events-none opacity-0'
+                                    }`}
                                 >
-                                    <p className="text-muted-foreground text-xs font-medium">Saved</p>
-                                </Transition>
+                                    Saved
+                                </p>
                             </div>
                         </form>
                     </CardContent>

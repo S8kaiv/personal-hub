@@ -16,19 +16,25 @@ Artisan::command('inspire', function () {
 Artisan::command('pancake:send-reminders {--force : Send digest emails regardless of local hour}', function (ReminderService $reminders) {
     $created = 0;
     $digests = 0;
+    $failed = 0;
     $force = (bool) $this->option('force');
 
-    User::query()->chunkById(100, function ($users) use ($reminders, $force, &$created, &$digests): void {
+    User::query()->chunkById(100, function ($users) use ($reminders, $force, &$created, &$digests, &$failed): void {
         foreach ($users as $user) {
-            $result = $reminders->syncForUser($user, sendDigestEmail: true, forceDigest: $force);
-            $created += $result['created'];
-            if ($result['digest_sent']) {
-                $digests++;
+            try {
+                $result = $reminders->syncForUser($user, sendDigestEmail: true, forceDigest: $force);
+                $created += $result['created'];
+                if ($result['digest_sent']) {
+                    $digests++;
+                }
+            } catch (Throwable $e) {
+                $failed++;
+                report($e);
             }
         }
     });
 
-    $this->info("Reminders synced: {$created} alert(s), {$digests} digest email(s).");
+    $this->info("Reminders synced: {$created} alert(s), {$digests} digest email(s), {$failed} failure(s).");
 })->purpose('Generate due-item reminders and send daily digest emails');
 
 $reminderSchedule = Schedule::command('pancake:send-reminders')

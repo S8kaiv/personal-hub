@@ -172,4 +172,60 @@ class NotificationTest extends TestCase
 
         $this->assertFalse($user->fresh()->daily_digest_enabled);
     }
+
+    public function test_send_reminders_command_continues_when_one_user_fails(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-26 08:30:00', 'Asia/Manila'));
+
+        try {
+            $failingUser = User::factory()->create([
+                'timezone' => 'Asia/Manila',
+                'daily_digest_enabled' => true,
+            ]);
+            $healthyUser = User::factory()->create([
+                'timezone' => 'Asia/Manila',
+                'daily_digest_enabled' => true,
+            ]);
+
+            Task::factory()->for($failingUser)->create([
+                'title' => 'Failing user task',
+                'due_date' => '2026-12-26',
+                'status' => WorkStatus::Todo,
+            ]);
+            Task::factory()->for($healthyUser)->create([
+                'title' => 'Healthy user task',
+                'due_date' => '2026-12-26',
+                'status' => WorkStatus::Todo,
+            ]);
+
+            $realService = app(ReminderService::class);
+            $this->mock(ReminderService::class, function ($mock) use ($failingUser, $realService): void {
+                $mock->shouldReceive('syncForUser')
+                    ->andReturnUsing(function (User $user, bool $sendDigestEmail = false, bool $forceDigest = false) use ($failingUser, $realService): array {
+                        if ($user->id === $failingUser->id) {
+                            throw new \RuntimeException('Simulated Resend failure');
+                        }
+
+                        return $realService->syncForUser($user, $sendDigestEmail, $forceDigest);
+                    });
+            });
+
+            Notification::fake();
+
+            $this->artisan('pancake:send-reminders')->assertExitCode(0);
+
+            $this->assertNull($failingUser->fresh()->last_digest_sent_on);
+            $this->assertSame('2026-12-26', $healthyUser->fresh()->last_digest_sent_on?->toDateString());
+            $this->assertCount(
+                1,
+                Notification::sent(
+                    $healthyUser,
+                    PancakeReminderNotification::class,
+                    fn (PancakeReminderNotification $n) => $n->kind === 'digest',
+                ),
+            );
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

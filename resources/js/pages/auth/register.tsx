@@ -13,6 +13,7 @@ type RegisterForm = {
     email: string;
     password: string;
     password_confirmation: string;
+    website: string;
 };
 
 export default function Register() {
@@ -27,6 +28,7 @@ export default function Register() {
         email: '',
         password: '',
         password_confirmation: '',
+        website: '',
     });
 
     const hasError = Boolean(errors.name || errors.email || errors.password || errors.password_confirmation);
@@ -67,6 +69,19 @@ export default function Register() {
             <Head title="Register" />
 
             <form className="flex flex-col gap-3.5" onSubmit={submit}>
+                <div className="pointer-events-none sr-only" aria-hidden="true">
+                    <label htmlFor="website">Website</label>
+                    <input
+                        id="website"
+                        name="website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={data.website}
+                        onChange={(e) => setData('website', e.target.value)}
+                    />
+                </div>
+
                 <div className="grid gap-1.5">
                     <Label htmlFor="name" className="text-muted-foreground pl-0.5 text-[11.5px] font-semibold">
                         Name

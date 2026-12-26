@@ -41,7 +41,7 @@ class FinanceAccountController extends Controller
                     'type' => $balanceCents > 0 ? FinanceType::Income->value : FinanceType::Expense->value,
                     'amount_cents' => abs($balanceCents),
                     'description' => "Starting balance ({$name})",
-                    'occurred_on' => now()->toDateString(),
+                    'occurred_on' => $request->user()->localNow()->toDateString(),
                 ]);
             }
         });
@@ -79,7 +79,7 @@ class FinanceAccountController extends Controller
                     'type' => $delta > 0 ? FinanceType::Income->value : FinanceType::Expense->value,
                     'amount_cents' => abs($delta),
                     'description' => "Balance update ({$locked->name})",
-                    'occurred_on' => now()->toDateString(),
+                    'occurred_on' => $request->user()->localNow()->toDateString(),
                 ]);
             }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Gamification\GamificationService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -73,5 +74,28 @@ class GamificationServiceTest extends TestCase
 
         // Revoking a second time is a safe no-op
         $this->assertNull($service->revoke($user, 'task', 42));
+    }
+
+    public function test_streak_uses_users_local_timezone_past_midnight(): void
+    {
+        // 2026-12-26 16:30 UTC is already 2026-12-27 00:30 in Asia/Manila (UTC+8).
+        Carbon::setTestNow(Carbon::parse('2026-12-26 16:30:00', 'UTC'));
+
+        try {
+            $user = User::factory()->create([
+                'timezone' => 'Asia/Manila',
+                'current_streak' => 3,
+                'longest_streak' => 3,
+                'last_activity_date' => '2026-12-26',
+            ]);
+
+            app(GamificationService::class)->award($user, 'task', 99, 20, 'Late-night Manila task');
+
+            $user->refresh();
+            $this->assertSame(4, $user->current_streak);
+            $this->assertSame('2026-12-27', $user->last_activity_date?->toDateString());
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }

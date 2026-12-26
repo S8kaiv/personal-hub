@@ -54,38 +54,40 @@ class CompletionService
     public function syncTask(User $user, Task $task): ?array
     {
         return DB::transaction(function () use ($user, $task): ?array {
-            if ($task->status === WorkStatus::Completed) {
+            $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
+
+            if ($lockedTask->status === WorkStatus::Completed) {
                 $updates = [];
 
-                if ($task->completed_at === null) {
+                if ($lockedTask->completed_at === null) {
                     $updates['completed_at'] = now();
                 }
 
-                if ($task->recurrence !== TaskRecurrence::None && ! $task->recurrence_spawned) {
+                if ($lockedTask->recurrence !== TaskRecurrence::None && ! $lockedTask->recurrence_spawned) {
                     $updates['recurrence_spawned'] = true;
-                    $this->spawnNextRecurringTask($task);
+                    $this->spawnNextRecurringTask($user, $lockedTask);
                 }
 
                 if ($updates !== []) {
-                    $task->forceFill($updates)->save();
+                    $lockedTask->forceFill($updates)->save();
                 }
 
                 $xp = $this->gamification->award(
                     $user,
                     'task',
-                    $task->id,
+                    $lockedTask->id,
                     Task::xpReward(),
-                    "Completed task: {$task->title}",
+                    "Completed task: {$lockedTask->title}",
                 );
 
                 return $xp['awarded'] ? $xp : null;
             }
 
-            if ($task->completed_at !== null) {
-                $task->forceFill(['completed_at' => null])->save();
+            if ($lockedTask->completed_at !== null) {
+                $lockedTask->forceFill(['completed_at' => null])->save();
             }
 
-            return $this->gamification->revoke($user, 'task', $task->id);
+            return $this->gamification->revoke($user, 'task', $lockedTask->id);
         });
     }
 
@@ -145,11 +147,11 @@ class CompletionService
         });
     }
 
-    private function spawnNextRecurringTask(Task $task): void
+    private function spawnNextRecurringTask(User $user, Task $task): void
     {
-        // Anchor overdue/backdated recurring tasks to today so spawned occurrences always land in the future.
-        $today = now()->startOfDay();
-        $baseDate = $task->due_date !== null && $task->due_date->greaterThan($today)
+        // Anchor overdue/backdated recurring tasks to the user's local today so spawned occurrences always land in the future.
+        $today = $user->localNow()->startOfDay();
+        $baseDate = $task->due_date !== null && $task->due_date->toDateString() > $today->toDateString()
             ? $task->due_date->copy()->startOfDay()
             : $today;
 

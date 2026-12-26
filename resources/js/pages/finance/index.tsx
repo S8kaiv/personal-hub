@@ -1,4 +1,6 @@
-import { CollapsibleReveal, ensureGsapEases, GSAP_EASE, prefersReducedMotion } from '@/components/gsap-motion';
+import { QuickLogCard } from '@/components/finance/quick-log-card';
+import { WalletDeck } from '@/components/finance/wallet-deck';
+import { CollapsibleReveal } from '@/components/gsap-motion';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,11 +23,9 @@ import {
     type SharedData,
 } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import gsap from 'gsap';
 import {
     ArrowDownRight,
     ArrowLeftRight,
-    ArrowUp,
     ArrowUpRight,
     Banknote,
     ChevronLeft,
@@ -57,88 +57,6 @@ const KIND_META: Record<FinanceAccountKind, { label: string; Icon: typeof Landma
     ewallet: { label: 'E-Wallet', Icon: Smartphone },
     cash: { label: 'Cash', Icon: Banknote },
 };
-
-const QUICK_INCOME_KEYWORDS = [
-    'received',
-    'credited',
-    'deposit',
-    'deposited',
-    'salary',
-    'sweldo',
-    'allowance',
-    'baon',
-    'payday',
-    'payroll',
-    'freelance',
-    'bonus',
-    'stipend',
-    'scholarship',
-    'refund',
-    'cashback',
-    'income',
-];
-
-const QUICK_TRANSFER_KEYWORDS = ['transfer', 'transferred', 'withdraw', 'withdrew'];
-
-function isCloseTypo(word: string, target: string): boolean {
-    if (target.length < 6 || word.length < 5 || Math.abs(word.length - target.length) > 1 || word[0] !== target[0]) {
-        return false;
-    }
-
-    if (word.length === target.length) {
-        const diffs: number[] = [];
-        for (let i = 0; i < word.length; i++) {
-            if (word[i] !== target[i]) {
-                diffs.push(i);
-                if (diffs.length > 2) return false;
-            }
-        }
-        if (diffs.length <= 1) return true;
-        return diffs[1] === diffs[0] + 1 && word[diffs[0]] === target[diffs[1]] && word[diffs[1]] === target[diffs[0]];
-    }
-
-    const [shorter, longer] = word.length < target.length ? [word, target] : [target, word];
-    let i = 0;
-    let j = 0;
-    let skipped = false;
-    while (i < shorter.length && j < longer.length) {
-        if (shorter[i] === longer[j]) {
-            i++;
-            j++;
-        } else if (skipped) {
-            return false;
-        } else {
-            skipped = true;
-            j++;
-        }
-    }
-    return true;
-}
-
-function previewQuickLogType(entry: string, incomeCategoryWords: string[]): FinanceType | null {
-    const trimmed = entry.trim();
-    if (trimmed === '' || !/\d/.test(trimmed)) return null;
-
-    const lower = trimmed.toLowerCase();
-    const words = lower.match(/\b[a-z]{3,}\b/g) ?? [];
-
-    if (
-        /\b(transfer|transferred|cash\s*in|cash-in|move|moved|withdraw|withdrew|top\s*up|top-up)\b/i.test(trimmed) ||
-        words.some((w) => QUICK_TRANSFER_KEYWORDS.some((kw) => w === kw || isCloseTypo(w, kw)))
-    ) {
-        return 'transfer';
-    }
-
-    if (
-        trimmed.startsWith('+') ||
-        words.some((w) => QUICK_INCOME_KEYWORDS.some((kw) => w === kw || isCloseTypo(w, kw))) ||
-        words.some((w) => incomeCategoryWords.some((cw) => w === cw || isCloseTypo(w, cw)))
-    ) {
-        return 'income';
-    }
-
-    return 'expense';
-}
 
 function todayLocalYmd(): string {
     const now = new Date();
@@ -181,18 +99,6 @@ function shiftMonth(ym: string, delta: number): string {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function formatSyncedAt(iso: string | null): string {
-    if (!iso) return 'Not matched yet';
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return 'Matched';
-    const diffMins = Math.floor((Date.now() - date.getTime()) / 60000);
-    if (diffMins < 1) return 'Matched just now';
-    if (diffMins < 60) return `Matched ${diffMins}m ago`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `Matched ${diffHours}h ago`;
-    return `Matched ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date)}`;
-}
-
 interface FinanceIndexProps {
     accounts: FinanceAccount[];
     categories: FinanceCategory[];
@@ -210,12 +116,6 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
 
     const [searchInput, setSearchInput] = useState(filters.search ?? '');
     const [filtersOpen, setFiltersOpen] = useState(Boolean(filters.account_id || filters.category_id));
-    const [activeWalletSlide, setActiveWalletSlide] = useState(0);
-    const walletCarouselRef = useRef<HTMLDivElement | null>(null);
-    const walletSlideIndexRef = useRef(0);
-    const walletScrollRafRef = useRef<number | null>(null);
-    const walletScrollTweenRef = useRef<gsap.core.Tween | null>(null);
-    const walletScrollTargetRef = useRef<number | null>(null);
     const [logModalOpen, setLogModalOpen] = useState(false);
     const [accountModalOpen, setAccountModalOpen] = useState(false);
     const [categoryModalOpen, setCategoryModalOpen] = useState(false);
@@ -243,11 +143,6 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
             currency: currencyCode,
         }).format(cents / 100);
     };
-
-    const quickForm = useForm({
-        entry: '',
-        finance_account_id: '',
-    });
 
     const txForm = useForm({
         type: 'expense' as FinanceType,
@@ -353,19 +248,6 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
 
     const runStarterSetup = () => {
         router.post(route('finance.starter-setup'), {}, { preserveScroll: true });
-    };
-
-    const handleQuickLog: FormEventHandler = (e) => {
-        e.preventDefault();
-        if (!quickForm.data.entry.trim()) return;
-        quickForm.transform((data) => ({
-            entry: data.entry.trim(),
-            finance_account_id: data.finance_account_id === '' ? null : Number(data.finance_account_id),
-        }));
-        quickForm.post(route('finance.quick-log'), {
-            preserveScroll: true,
-            onSuccess: () => quickForm.reset('entry'),
-        });
     };
 
     const openLogModal = (presetType: FinanceType = 'expense', fromAccountId?: number) => {
@@ -559,110 +441,6 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
     const isOverBudget = summary.budget_remaining_cents < 0;
     const cappedByBalance = hasWallets && !isOverBudget && availableCashCents < summary.budget_remaining_cents;
     const safeToSpendCents = hasWallets ? Math.min(summary.budget_remaining_cents, availableCashCents) : summary.budget_remaining_cents;
-    useEffect(() => {
-        return () => {
-            walletScrollTweenRef.current?.kill();
-            if (walletScrollRafRef.current !== null) {
-                window.cancelAnimationFrame(walletScrollRafRef.current);
-            }
-        };
-    }, []);
-
-    const cancelWalletScrollTween = () => {
-        if (!walletScrollTweenRef.current) return;
-        walletScrollTweenRef.current.kill();
-        walletScrollTweenRef.current = null;
-        walletScrollTargetRef.current = null;
-        if (walletCarouselRef.current) {
-            walletCarouselRef.current.style.scrollSnapType = '';
-        }
-    };
-
-    const animateWalletCarouselTo = (targetLeft: number) => {
-        const el = walletCarouselRef.current;
-        if (!el) return;
-
-        const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-        const clamped = Math.max(0, Math.min(maxScroll, targetLeft));
-
-        if (prefersReducedMotion()) {
-            cancelWalletScrollTween();
-            el.scrollLeft = clamped;
-            return;
-        }
-
-        ensureGsapEases();
-        walletScrollTweenRef.current?.kill();
-        walletScrollTargetRef.current = clamped;
-        el.style.scrollSnapType = 'none';
-
-        walletScrollTweenRef.current = gsap.to(el, {
-            scrollLeft: clamped,
-            duration: 0.42,
-            ease: GSAP_EASE.out,
-            overwrite: 'auto',
-            onComplete: () => {
-                walletScrollTweenRef.current = null;
-                walletScrollTargetRef.current = null;
-                el.style.scrollSnapType = '';
-            },
-        });
-    };
-
-    const handleWalletCarouselScroll = () => {
-        // Mobile slide counter & pagination dots are sm:hidden — skip layout reads & state updates on desktop.
-        if (typeof window === 'undefined' || window.innerWidth >= 640) return;
-        if (walletScrollRafRef.current !== null) return;
-
-        walletScrollRafRef.current = window.requestAnimationFrame(() => {
-            walletScrollRafRef.current = null;
-            const el = walletCarouselRef.current;
-            if (!el) return;
-
-            const slides = Array.from(el.children) as HTMLElement[];
-            if (slides.length === 0) return;
-
-            const containerCenter = el.scrollLeft + el.clientWidth / 2;
-            let closestIndex = 0;
-            let closestDist = Infinity;
-
-            for (let index = 0; index < slides.length; index++) {
-                const slide = slides[index];
-                const slideCenter = slide.offsetLeft + slide.offsetWidth / 2;
-                const dist = Math.abs(containerCenter - slideCenter);
-                if (dist < closestDist) {
-                    closestDist = dist;
-                    closestIndex = index;
-                }
-            }
-
-            if (closestIndex !== walletSlideIndexRef.current) {
-                walletSlideIndexRef.current = closestIndex;
-                setActiveWalletSlide(closestIndex);
-            }
-        });
-    };
-
-    const scrollWalletCarouselTo = (index: number) => {
-        const el = walletCarouselRef.current;
-        if (!el) return;
-        const target = el.children[index] as HTMLElement | undefined;
-        if (!target) return;
-
-        const left = target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2;
-        walletSlideIndexRef.current = index;
-        setActiveWalletSlide(index);
-        animateWalletCarouselTo(left);
-    };
-
-    const stepWalletCarousel = (delta: -1 | 1) => {
-        const el = walletCarouselRef.current;
-        if (!el) return;
-        const firstCard = el.children[0] as HTMLElement | undefined;
-        const stepPx = (firstCard?.offsetWidth ?? 304) + 12;
-        const baseLeft = walletScrollTargetRef.current ?? el.scrollLeft;
-        animateWalletCarouselTo(baseLeft + delta * stepPx);
-    };
 
     const safeBarPct = isOverBudget
         ? 100
@@ -675,15 +453,6 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
         hasWallets && !selectedAccount
             ? transactions.filter((tx) => (tx.type === 'transfer' ? !tx.account || !tx.transfer_account : !tx.account)).length
             : 0;
-
-    const primaryWalletSlug = accounts[0]?.name.toLowerCase();
-    const secondaryWalletSlug = accounts[1]?.name.toLowerCase();
-    const quickExamples =
-        primaryWalletSlug && secondaryWalletSlug
-            ? [`Jollibee 185 ${primaryWalletSlug}`, `Allowance 5k ${secondaryWalletSlug}`, `Transfer 1000 ${primaryWalletSlug} to ${secondaryWalletSlug}`]
-            : primaryWalletSlug
-              ? [`Jollibee 185 ${primaryWalletSlug}`, `Allowance 5k ${primaryWalletSlug}`]
-              : ['Jollibee 185', 'Allowance 5k'];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -937,360 +706,19 @@ export default function FinanceIndex({ accounts, categories, transactions, summa
                     </div>
                 </section>
 
-                {accounts.length > 0 && (
-                    <section aria-label="Wallets and bank accounts" className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-baseline gap-2">
-                                <h2 className="eyebrow-mono text-muted-foreground">Wallets &amp; Bank Accounts</h2>
-                                <span className="text-muted-foreground/75 tabular-num text-xs sm:hidden">
-                                    {Math.min(activeWalletSlide + 1, accounts.length + 1)}/{accounts.length + 1}
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                {accounts.length >= 2 && (
-                                    <Button type="button" variant="ghost" size="sm" className="h-8 px-2.5 text-xs" onClick={() => openLogModal('transfer')}>
-                                        <ArrowLeftRight className="mr-1.5 size-3.5" />
-                                        Transfer
-                                    </Button>
-                                )}
-                                <Button type="button" variant="secondary" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setAccountModalOpen(true)}>
-                                    <Plus className="mr-1 size-3.5" />
-                                    Add
-                                </Button>
-                                <div className="hidden items-center gap-1 sm:inline-flex">
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="icon"
-                                        className="size-7 rounded-full"
-                                        onClick={() => stepWalletCarousel(-1)}
-                                        aria-label="Scroll wallets left"
-                                    >
-                                        <ChevronLeft className="size-4" />
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="icon"
-                                        className="size-7 rounded-full"
-                                        onClick={() => stepWalletCarousel(1)}
-                                        aria-label="Scroll wallets right"
-                                    >
-                                        <ChevronRight className="size-4" />
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
+                <WalletDeck
+                    accounts={accounts}
+                    selectedAccountId={filters.account_id}
+                    formatMoney={formatMoney}
+                    onSelectAccount={(accountId) => applyFilters({ account_id: accountId })}
+                    onOpenTransfer={(fromAccountId) => openLogModal('transfer', fromAccountId)}
+                    onAddAccount={() => setAccountModalOpen(true)}
+                    onEditAccount={openEditAccount}
+                    onDeleteAccount={handleDeleteAccount}
+                    onSyncBalance={openSyncBalance}
+                />
 
-                        {/* Horizontal snap carousel: 1 physical card at a time on mobile, free smooth card deck on desktop */}
-                        <div
-                            ref={walletCarouselRef}
-                            onScroll={handleWalletCarouselScroll}
-                            onWheel={cancelWalletScrollTween}
-                            onTouchStart={cancelWalletScrollTween}
-                            className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-4 pb-1 sm:mx-0 sm:snap-none sm:px-0"
-                        >
-                            {accounts.map((account) => {
-                                const meta = KIND_META[account.kind];
-                                const Icon = meta.Icon;
-                                const isSelected = filters.account_id === String(account.id);
-
-                                return (
-                                    <div
-                                        key={account.id}
-                                        className={cn(
-                                            'relative flex min-h-[188px] w-[calc(100%-1.5rem)] shrink-0 snap-center snap-always flex-col justify-between overflow-hidden rounded-[24px] border p-5 transition-[transform,border-color] duration-200 ease-[var(--ease-out)] sm:w-[304px] sm:snap-align-none',
-                                            isSelected && 'border-primary ring-2 ring-primary/25',
-                                        )}
-                                        style={{
-                                            contain: 'layout paint',
-                                            backgroundImage: `radial-gradient(circle at 92% 10%, color-mix(in srgb, ${account.color} 30%, transparent) 0%, transparent 56%), linear-gradient(150deg, color-mix(in srgb, ${account.color} 15%, var(--md-card)) 0%, var(--md-card) 72%)`,
-                                            borderColor: isSelected ? undefined : `color-mix(in srgb, ${account.color} 26%, var(--border))`,
-                                        }}
-                                    >
-                                        {/* Top row: Brand chip + quick edit/remove */}
-                                        <div className="relative z-10 flex items-start justify-between gap-2">
-                                            <div className="flex min-w-0 items-center gap-3">
-                                                <span
-                                                    className="flex size-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-xs"
-                                                    style={{ backgroundColor: account.color }}
-                                                >
-                                                    <Icon className="size-5" />
-                                                </span>
-                                                <div className="min-w-0">
-                                                    <p className="truncate text-[15px] leading-tight font-bold tracking-[-0.015em]">{account.name}</p>
-                                                    <p className="eyebrow-mono text-muted-foreground mt-0.5">{meta.label}</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex shrink-0 items-center gap-0.5">
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="size-8 rounded-full p-0"
-                                                    onClick={() => openEditAccount(account)}
-                                                    aria-label={`Edit ${account.name}`}
-                                                >
-                                                    <Pencil className="size-3.5" />
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="size-8 rounded-full p-0"
-                                                    onClick={() => handleDeleteAccount(account)}
-                                                    aria-label={`Remove ${account.name}`}
-                                                >
-                                                    <Trash2 className="text-muted-foreground hover:text-destructive size-3.5" />
-                                                </Button>
-                                            </div>
-                                        </div>
-
-                                        {/* Center: Tappable hero balance (filters activity to this wallet) */}
-                                        <button
-                                            type="button"
-                                            onClick={() => applyFilters({ account_id: isSelected ? '' : String(account.id) })}
-                                            className="pressable relative z-10 my-4 rounded-xl text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/30"
-                                            aria-pressed={isSelected}
-                                        >
-                                            <p className="tabular-num truncate text-[28px] leading-none font-bold tracking-[-0.035em]">
-                                                {formatMoney(account.current_balance_cents)}
-                                            </p>
-                                            <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-                                                <span className="text-muted-foreground">{formatSyncedAt(account.synced_at)}</span>
-                                                <span
-                                                    className={cn(
-                                                        'rounded-full px-2 py-0.5 font-semibold',
-                                                        isSelected
-                                                            ? 'bg-primary text-primary-foreground'
-                                                            : 'text-muted-foreground/75',
-                                                    )}
-                                                >
-                                                    {isSelected ? 'Filtered' : '· Tap to filter'}
-                                                </span>
-                                            </div>
-                                        </button>
-
-                                        {/* Bottom action bar */}
-                                        <div className="relative z-10 flex items-center gap-2">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="secondary"
-                                                className="h-9 flex-1 text-xs"
-                                                onClick={() => openSyncBalance(account)}
-                                            >
-                                                <RefreshCw className="mr-1.5 size-3.5" />
-                                                Update Balance
-                                            </Button>
-                                            {accounts.length >= 2 && (
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-9 px-3.5 text-xs"
-                                                    onClick={() => openLogModal('transfer', account.id)}
-                                                    aria-label={`Transfer from ${account.name}`}
-                                                >
-                                                    <ArrowLeftRight className="mr-1 size-3.5" />
-                                                    Move
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-
-                            {/* Final slide: Add another wallet card */}
-                            <button
-                                type="button"
-                                onClick={() => setAccountModalOpen(true)}
-                                className="pressable hover:border-primary/50 hover:bg-muted/30 flex min-h-[188px] w-[calc(100%-1.5rem)] shrink-0 snap-center snap-always flex-col items-center justify-center gap-2.5 rounded-[24px] border border-dashed border-border/80 bg-card/40 p-5 text-center transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] sm:w-[220px] sm:snap-align-none"
-                            >
-                                <span className="surface-tile flex size-11 items-center justify-center rounded-full">
-                                    <Plus className="text-primary size-5" />
-                                </span>
-                                <div className="space-y-0.5">
-                                    <p className="text-sm font-semibold">Add wallet</p>
-                                    <p className="text-muted-foreground text-xs">Bank, e-wallet, or cash</p>
-                                </div>
-                            </button>
-                        </div>
-
-                        {/* Mobile morphing pagination dots */}
-                        <div className="flex items-center justify-center gap-1.5 sm:hidden" role="tablist" aria-label="Wallet slides">
-                            {[...accounts.map((a) => ({ key: String(a.id), label: a.name })), { key: 'add', label: 'Add wallet' }].map(
-                                (dot, idx) => {
-                                    const active = activeWalletSlide === idx;
-                                    return (
-                                        <button
-                                            key={dot.key}
-                                            type="button"
-                                            role="tab"
-                                            aria-selected={active}
-                                            aria-label={`Show ${dot.label}`}
-                                            onClick={() => scrollWalletCarouselTo(idx)}
-                                            className={cn(
-                                                'h-1.5 rounded-full transition-[width,background-color] duration-200 ease-[var(--ease-out)]',
-                                                active ? 'bg-primary w-5' : 'bg-muted-foreground/30 w-1.5',
-                                            )}
-                                        />
-                                    );
-                                },
-                            )}
-                        </div>
-                    </section>
-                )}
-
-                {/* Quick Log — unified Spotlight/Raycast-style composer */}
-                <Card>
-                    <CardContent className="space-y-3 p-5 sm:p-5">
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="eyebrow-mono text-muted-foreground">Quick log</p>
-                                <p className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em]">Type naturally or paste an SMS</p>
-                            </div>
-                            {accounts.length > 0 && (
-                                <Select
-                                    value={quickForm.data.finance_account_id || 'auto'}
-                                    onValueChange={(v) => quickForm.setData('finance_account_id', v === 'auto' ? '' : v)}
-                                >
-                                    <SelectTrigger
-                                        className="surface-tile h-8 w-auto shrink-0 gap-1.5 rounded-full border-0 px-3 text-xs font-medium"
-                                        aria-label="Default wallet for quick log"
-                                    >
-                                        <SelectValue placeholder="Auto wallet" />
-                                    </SelectTrigger>
-                                    <SelectContent align="end">
-                                        <SelectItem value="auto">Auto wallet</SelectItem>
-                                        {accounts.map((account) => (
-                                            <SelectItem key={account.id} value={String(account.id)}>
-                                                {account.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            )}
-                        </div>
-
-                        <form
-                            onSubmit={handleQuickLog}
-                            className="surface-tile flex items-center gap-2 rounded-full border border-transparent py-1.5 pr-1.5 pl-4 transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25"
-                        >
-                            <Zap className="text-primary size-4 shrink-0" />
-                            <Input
-                                value={quickForm.data.entry}
-                                onChange={(e) => quickForm.setData('entry', e.target.value)}
-                                placeholder={primaryWalletSlug ? `e.g. Jollibee 185 ${primaryWalletSlug}` : 'e.g. Jollibee 185'}
-                                enterKeyHint="send"
-                                className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
-                                maxLength={500}
-                                aria-label="Quick log transaction or paste bank SMS"
-                            />
-                            <Button
-                                type="submit"
-                                size="icon"
-                                disabled={quickForm.processing || !quickForm.data.entry.trim()}
-                                className="size-9 shrink-0 rounded-full"
-                                aria-label="Log entry"
-                            >
-                                <ArrowUp className="size-4 stroke-[2.25]" />
-                            </Button>
-                        </form>
-                        {(() => {
-                            const incomeCatWords = categories
-                                .filter((c) => c.type === 'income')
-                                .flatMap((c) => c.name.toLowerCase().split(/[^a-z0-9]+/))
-                                .filter((w) => w.length >= 3);
-                            const detectedType = previewQuickLogType(quickForm.data.entry, incomeCatWords);
-                            if (!detectedType) return null;
-
-                            const hasPlusPrefix = quickForm.data.entry.trimStart().startsWith('+');
-                            const canToggleIncome = detectedType === 'expense' || (detectedType === 'income' && hasPlusPrefix);
-
-                            const toggleQuickIncome = () => {
-                                const trimmed = quickForm.data.entry.trimStart();
-                                if (trimmed.startsWith('+')) {
-                                    quickForm.setData('entry', trimmed.replace(/^\+\s*/, ''));
-                                } else {
-                                    quickForm.setData('entry', `+${trimmed}`);
-                                }
-                            };
-
-                            return (
-                                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-                                    <span className="text-muted-foreground">Will log as</span>
-                                    {canToggleIncome ? (
-                                        <button
-                                            type="button"
-                                            onClick={toggleQuickIncome}
-                                            className="pressable inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                                            style={
-                                                detectedType === 'income'
-                                                    ? { backgroundColor: 'var(--c-ok-ctr)', color: 'var(--on-c-ok-ctr)' }
-                                                    : {
-                                                          backgroundColor: 'var(--md-error-container)',
-                                                          color: 'var(--md-on-error-container)',
-                                                      }
-                                            }
-                                        >
-                                            {detectedType === 'income' ? (
-                                                <>
-                                                    <ArrowUpRight className="size-3" />
-                                                    Money in (+) · tap to switch
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <ArrowDownRight className="size-3" />
-                                                    Spending (–) · tap for +Money in
-                                                </>
-                                            )}
-                                        </button>
-                                    ) : (
-                                        <span
-                                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                                            style={
-                                                detectedType === 'income'
-                                                    ? { backgroundColor: 'var(--c-ok-ctr)', color: 'var(--on-c-ok-ctr)' }
-                                                    : {
-                                                          backgroundColor: 'var(--md-primary-container)',
-                                                          color: 'var(--md-on-primary-container)',
-                                                      }
-                                            }
-                                        >
-                                            {detectedType === 'income' ? (
-                                                <>
-                                                    <ArrowUpRight className="size-3" />
-                                                    Money in (+)
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <ArrowLeftRight className="size-3" />
-                                                    Transfer (⇄)
-                                                </>
-                                            )}
-                                        </span>
-                                    )}
-                                </div>
-                            );
-                        })()}
-                        <InputError message={quickForm.errors.entry} />
-
-                        <div className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 pb-0.5 sm:mx-0 sm:px-0">
-                            <span className="eyebrow-mono text-muted-foreground/75 shrink-0 pr-0.5">Try</span>
-                            {quickExamples.map((example) => (
-                                <button
-                                    key={example}
-                                    type="button"
-                                    onClick={() => quickForm.setData('entry', example)}
-                                    className="pressable surface-tile text-muted-foreground hover:text-foreground shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150"
-                                >
-                                    {example}
-                                </button>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
+                <QuickLogCard accounts={accounts} categories={categories} />
 
                 <div className="grid items-start gap-5 lg:grid-cols-12">
                     {(() => {
