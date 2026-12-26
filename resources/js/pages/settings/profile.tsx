@@ -50,6 +50,7 @@ export default function Profile({ mustVerifyEmail, status, currencyRates, hasFin
         email: auth.user.email,
         currency_code: currentCurrency,
         convert_existing_amounts: true as boolean,
+        daily_digest_enabled: auth.user.daily_digest_enabled ?? true,
     });
 
     const currencyChanged = data.currency_code !== currentCurrency;
@@ -164,6 +165,24 @@ export default function Profile({ mustVerifyEmail, status, currencyRates, hasFin
                                         )}
                                     </div>
                                 )}
+                            </div>
+
+                            <div className="surface-tile flex items-start gap-2.5 rounded-2xl p-3.5">
+                                <Checkbox
+                                    id="daily-digest-enabled"
+                                    checked={data.daily_digest_enabled}
+                                    onCheckedChange={(checked) => setData('daily_digest_enabled', checked === true)}
+                                    className="mt-0.5"
+                                />
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="daily-digest-enabled" className="cursor-pointer text-xs font-semibold">
+                                        Daily reminder email
+                                    </Label>
+                                    <p className="text-muted-foreground text-[11px] leading-relaxed">
+                                        One calm morning summary when you have due assignments, tasks, or study sessions
+                                        {auth.user.timezone ? ` (${auth.user.timezone})` : ''}.
+                                    </p>
+                                </div>
                             </div>
 
                             {mustVerifyEmail && auth.user.email_verified_at === null && (

@@ -7,6 +7,7 @@ use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceCategoryController;
 use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\NoteController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\StudySessionController;
 use App\Http\Controllers\SubjectController;
@@ -74,6 +75,10 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('exercises/{exercise}/attempt', [ExerciseController::class, 'attempt'])->name('exercises.attempt');
     Route::patch('exercises/{exercise}/requeue', [ExerciseController::class, 'requeue'])->name('exercises.requeue');
     Route::delete('exercises/{exercise}', [ExerciseController::class, 'destroy'])->name('exercises.destroy');
+
+    Route::post('notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
+    Route::post('notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::patch('settings/timezone', [NotificationController::class, 'updateTimezone'])->name('settings.timezone');
 });
 
 require __DIR__.'/settings.php';

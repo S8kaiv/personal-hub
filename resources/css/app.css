@@ -301,6 +301,112 @@
     color-scheme: dark;
 }
 
+/* Fixed Strawberry Jam M3 palette for auth screens: always warm Pancake, ignores saved Material You seed */
+.auth-jam-scope {
+    --md-primary: #8f4a51;
+    --md-on-primary: #ffffff;
+    --md-primary-container: #ffdadb;
+    --md-on-primary-container: #72333a;
+    --md-secondary: #765658;
+    --md-secondary-container: #ffdadb;
+    --md-on-secondary-container: #5c3f41;
+    --md-tertiary: #775930;
+    --md-tertiary-container: #ffddb4;
+    --md-error: #ba1a1a;
+    --md-on-error: #ffffff;
+    --md-surface: #fceaea;
+    --md-surface-container-low: #fff8f7;
+    --md-card: #ffffff;
+    --md-tile: #fff0f0;
+    --md-on-surface: #22191a;
+    --md-on-surface-variant: #524344;
+    --md-outline: #857373;
+    --md-outline-variant: #d7c1c2;
+    --hero-a: #ffdadb;
+
+    --background: #fceaea;
+    --foreground: #22191a;
+    --card: #ffffff;
+    --card-foreground: #22191a;
+    --popover: #ffffff;
+    --popover-foreground: #22191a;
+    --primary: #8f4a51;
+    --primary-foreground: #ffffff;
+    --secondary: #ffdadb;
+    --secondary-foreground: #5c3f41;
+    --muted: #fff0f0;
+    --muted-foreground: #524344;
+    --accent: #ffdadb;
+    --accent-foreground: #5c3f41;
+    --destructive: #ba1a1a;
+    --destructive-foreground: #ffffff;
+    --border: #d7c1c2;
+    --input: #d7c1c2;
+    --ring: #8f4a51;
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    color-scheme: light;
+}
+
+.dark .auth-jam-scope {
+    --md-primary: #ffb2b8;
+    --md-on-primary: #561d25;
+    --md-primary-container: #72333a;
+    --md-on-primary-container: #ffdadb;
+    --md-secondary: #e6bdbf;
+    --md-secondary-container: #5c3f41;
+    --md-on-secondary-container: #ffdadb;
+    --md-tertiary: #e8c08e;
+    --md-tertiary-container: #5d421b;
+    --md-error: #ffb4ab;
+    --md-on-error: #690005;
+    --md-surface: #1a1112;
+    --md-surface-container-low: #22191a;
+    --md-card: #271d1e;
+    --md-tile: #312828;
+    --md-on-surface: #f0dedf;
+    --md-on-surface-variant: #d7c1c2;
+    --md-outline: #9f8c8d;
+    --md-outline-variant: #524344;
+    --hero-a: #834047;
+
+    --background: #1a1112;
+    --foreground: #f0dedf;
+    --card: #271d1e;
+    --card-foreground: #f0dedf;
+    --popover: #271d1e;
+    --popover-foreground: #f0dedf;
+    --primary: #ffb2b8;
+    --primary-foreground: #561d25;
+    --secondary: #5c3f41;
+    --secondary-foreground: #ffdadb;
+    --muted: #22191a;
+    --muted-foreground: #d7c1c2;
+    --accent: #5c3f41;
+    --accent-foreground: #ffdadb;
+    --destructive: #ffb4ab;
+    --destructive-foreground: #690005;
+    --border: #524344;
+    --input: #524344;
+    --ring: #ffb2b8;
+    color-scheme: dark;
+}
+
 @layer base {
     * {
         border-color: color-mix(in srgb, var(--border) 55%, transparent);

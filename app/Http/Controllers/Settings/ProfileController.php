@@ -55,6 +55,7 @@ class ProfileController extends Controller
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 ...(array_key_exists('currency_code', $validated) ? ['currency_code' => $validated['currency_code']] : []),
+                ...(array_key_exists('daily_digest_enabled', $validated) ? ['daily_digest_enabled' => (bool) $validated['daily_digest_enabled']] : []),
             ]);
 
             if ($user->isDirty('email')) {

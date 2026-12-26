@@ -88,12 +88,28 @@ export interface HubConfig {
     };
 }
 
+export interface NotificationItem {
+    id: string;
+    kind: string;
+    title: string;
+    body: string;
+    url: string;
+    read_at: string | null;
+    created_at: string | null;
+}
+
+export interface NotificationsPayload {
+    unread_count: number;
+    items: NotificationItem[];
+}
+
 export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
     hub: HubConfig;
     flash: FlashData;
+    notifications?: NotificationsPayload | null;
     [key: string]: unknown;
 }
 
@@ -102,6 +118,8 @@ export interface User {
     name: string;
     email: string;
     currency_code?: string;
+    timezone?: string | null;
+    daily_digest_enabled?: boolean;
     avatar?: string;
     email_verified_at: string | null;
     created_at?: string;

@@ -2,8 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ReminderService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -49,6 +51,8 @@ class HandleInertiaRequests extends Middleware
                         'name',
                         'email',
                         'email_verified_at',
+                        'timezone',
+                        'daily_digest_enabled',
                         'total_xp',
                         'current_level',
                         'current_streak',
@@ -57,12 +61,49 @@ class HandleInertiaRequests extends Middleware
                     'currency_code' => $request->user()->currency_code ?: config('hub.finance.default_currency'),
                 ] : null,
             ],
+            'notifications' => fn () => $this->shareNotifications($request),
             'hub' => fn () => config('hub'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'xp' => fn () => $request->session()->get('xp'),
             ],
+        ];
+    }
+
+    /**
+     * @return array{unread_count: int, items: list<array<string, mixed>>}|null
+     */
+    private function shareNotifications(Request $request): ?array
+    {
+        $user = $request->user();
+        if (! $user) {
+            return null;
+        }
+
+        // Throttled live sync so opening the web app surfaces due alerts even between cron runs.
+        if (Cache::add("pancake:reminders_sync:{$user->id}", 1, now()->addMinutes(5))) {
+            app(ReminderService::class)->syncForUser($user, sendDigestEmail: false);
+        }
+
+        $items = $user->notifications()
+            ->latest()
+            ->limit(10)
+            ->get()
+            ->map(fn ($n) => [
+                'id' => $n->id,
+                'kind' => $n->data['kind'] ?? 'info',
+                'title' => $n->data['title'] ?? 'Reminder',
+                'body' => $n->data['body'] ?? '',
+                'url' => $n->data['url'] ?? '/dashboard',
+                'read_at' => $n->read_at?->toIso8601String(),
+                'created_at' => $n->created_at?->toIso8601String(),
+            ])
+            ->all();
+
+        return [
+            'unread_count' => $user->unreadNotifications()->count(),
+            'items' => $items,
         ];
     }
 }

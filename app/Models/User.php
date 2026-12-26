@@ -23,6 +23,8 @@ class User extends Authenticatable
         'name',
         'email',
         'currency_code',
+        'timezone',
+        'daily_digest_enabled',
         'password',
     ];
 
@@ -47,6 +49,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'onboarded_at' => 'datetime',
             'password' => 'hashed',
+            'daily_digest_enabled' => 'boolean',
+            'last_digest_sent_on' => 'date',
             'total_xp' => 'integer',
             'current_level' => 'integer',
             'current_streak' => 'integer',

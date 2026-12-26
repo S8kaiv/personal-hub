@@ -1,3 +1,4 @@
+import { type MascotMode } from '@/components/auth/pancake-auth-mascot';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -5,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
 import { Head, useForm } from '@inertiajs/react';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
-import { type FormEventHandler, useState } from 'react';
+import { type FormEventHandler, useRef, useState } from 'react';
 
 interface ResetPasswordProps {
     token: string;
@@ -21,6 +22,8 @@ type ResetPasswordForm = {
 
 export default function ResetPassword({ token, email }: ResetPasswordProps) {
     const [showPassword, setShowPassword] = useState(false);
+    const [mascotMode, setMascotMode] = useState<MascotMode>('idle');
+    const passwordFocusedRef = useRef(false);
 
     const { data, setData, post, processing, errors, reset } = useForm<ResetPasswordForm>({
         token,
@@ -36,8 +39,23 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
         });
     };
 
+    const handleTogglePassword = () => {
+        setShowPassword((prev) => {
+            const next = !prev;
+            if (passwordFocusedRef.current) {
+                setMascotMode(next ? 'peek' : 'cover');
+            }
+            return next;
+        });
+    };
+
     return (
-        <AuthLayout eyebrow="Account recovery" title="Choose a new password" description="Enter a fresh password for your Pancake account.">
+        <AuthLayout
+            eyebrow="Account recovery"
+            title="Choose a new password"
+            description="Enter a fresh password for your Pancake account."
+            mascotMode={mascotMode}
+        >
             <Head title="Reset password" />
 
             <form onSubmit={submit} className="flex flex-col gap-4">
@@ -71,12 +89,21 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                             value={data.password}
                             className="h-11 rounded-2xl pr-10"
                             autoFocus
+                            onFocus={() => {
+                                passwordFocusedRef.current = true;
+                                setMascotMode(showPassword ? 'peek' : 'cover');
+                            }}
+                            onBlur={() => {
+                                passwordFocusedRef.current = false;
+                                setMascotMode('idle');
+                            }}
                             onChange={(e) => setData('password', e.target.value)}
                             placeholder="At least 8 characters"
                         />
                         <button
                             type="button"
-                            onClick={() => setShowPassword((prev) => !prev)}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={handleTogglePassword}
                             aria-label={showPassword ? 'Hide password' : 'Show password'}
                             className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-full"
                         >
@@ -97,6 +124,14 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                         autoComplete="new-password"
                         value={data.password_confirmation}
                         className="h-11 rounded-2xl"
+                        onFocus={() => {
+                            passwordFocusedRef.current = true;
+                            setMascotMode(showPassword ? 'peek' : 'cover');
+                        }}
+                        onBlur={() => {
+                            passwordFocusedRef.current = false;
+                            setMascotMode('idle');
+                        }}
                         onChange={(e) => setData('password_confirmation', e.target.value)}
                         placeholder="Repeat new password"
                     />

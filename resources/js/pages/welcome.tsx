@@ -3,10 +3,11 @@ import AppLogoIcon from '@/components/app-logo-icon';
 import BrandScope from '@/components/brand-scope';
 import { ensureGsapEases, GSAP_EASE, useIsomorphicLayoutEffect } from '@/components/gsap-motion';
 import { Button } from '@/components/ui/button';
+import { useAppearance } from '@/hooks/use-appearance';
 import { type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
 import gsap from 'gsap';
-import { Check } from 'lucide-react';
+import { Check, Moon, Sun } from 'lucide-react';
 import { useRef } from 'react';
 
 const HIGHLIGHTS = [
@@ -17,6 +18,7 @@ const HIGHLIGHTS = [
 
 export default function Welcome() {
     const { auth } = usePage<SharedData>().props;
+    const { isDark, updateAppearance } = useAppearance();
     const mainRef = useRef<HTMLElement | null>(null);
 
     useIsomorphicLayoutEffect(() => {
@@ -80,6 +82,17 @@ export default function Welcome() {
                     <AppLogo />
                 </Link>
                 <nav className="flex items-center gap-2">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => updateAppearance(isDark ? 'light' : 'dark')}
+                        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                        title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                        className="pressable rounded-full"
+                    >
+                        {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+                    </Button>
                     {auth.user ? (
                         <Button asChild>
                             <Link href={route('dashboard')}>Dashboard</Link>

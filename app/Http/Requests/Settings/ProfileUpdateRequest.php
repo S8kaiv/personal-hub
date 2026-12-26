@@ -35,6 +35,7 @@ class ProfileUpdateRequest extends FormRequest
             ],
 
             'convert_existing_amounts' => ['sometimes', 'boolean'],
+            'daily_digest_enabled' => ['sometimes', 'boolean'],
         ];
     }
 }

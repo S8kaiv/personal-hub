@@ -158,48 +158,6 @@ export default function Onboarding() {
     const customWallets = data.wallets.filter((w) => !walletPresets.some((p) => p.name.toLowerCase() === w.name.toLowerCase()));
 
     const meta = STEP_META[step];
-    const firstName = auth.user.name.split(' ')[0] || 'friend';
-
-    const showcase = (
-        <>
-            <div className="space-y-2.5">
-                <p className="eyebrow-mono text-[#FFDF8C]">Live hub preview</p>
-                <h2 className="text-2xl leading-[1.15] font-extrabold tracking-[-0.035em] text-[#FFEBD2]">
-                    Welcome, {firstName}.
-                </h2>
-                <p className="text-[13px] leading-relaxed text-[#FFEBD2]/70">
-                    Your choices shape Today, Subjects, and Money right away — and everything stays editable in Settings.
-                </p>
-            </div>
-
-            <div className="space-y-2.5">
-                <div className="flex items-center gap-3 rounded-2xl border border-[#FFEBD2]/10 bg-white/[0.06] px-3.5 py-3">
-                    <span className="size-5 shrink-0 rounded-full border border-white/20" style={{ backgroundColor: theme.seed }} />
-                    <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#FFEBD2]">
-                            {data.subjects.length > 0 ? data.subjects.slice(0, 3).join(' · ') : 'No subjects selected yet'}
-                        </p>
-                        <p className="text-[11px] text-[#FFEBD2]/60">
-                            {CURRENCY_SYMBOLS[data.currency_code] ?? ''} {data.currency_code} ·{' '}
-                            {data.wallets.length > 0
-                                ? `${data.wallets.length} ${data.wallets.length === 1 ? 'wallet' : 'wallets'}`
-                                : 'Add wallets anytime'}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3 rounded-2xl border border-[#FFEBD2]/8 bg-white/[0.045] px-3.5 py-3">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-[#FFEBD2]/35" />
-                    <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#FFEBD2]">
-                            {data.first_task.trim() || 'Your first Today task'}
-                        </p>
-                        <p className="text-[11px] text-[#FFEBD2]/55">Today · +20 XP when done</p>
-                    </div>
-                </div>
-            </div>
-        </>
-    );
 
     const topSlot = (
         <div className="flex items-center justify-between gap-3">
@@ -231,8 +189,8 @@ export default function Onboarding() {
             title={meta.title}
             description={meta.description}
             topSlot={topSlot}
-            showcase={showcase}
             accentColor={theme.seed}
+            showMascot={false}
         >
             <Head title="Welcome to Pancake" />
 
