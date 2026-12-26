@@ -197,36 +197,38 @@ export default function Legal({ page, supportEmail }: LegalProps) {
                 }}
             />
 
-            <header className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-6 md:px-10">
-                <Link href={route('home')} className="rounded-xl text-[#2D1A10] dark:text-[#FFF1E0]">
+            <header className="relative z-10 mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-6 md:px-10 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+                <Link href={route('home')} className="justify-self-start rounded-xl text-[#2D1A10] dark:text-[#FFF1E0]">
                     <AppLogo />
                 </Link>
 
-                <nav
-                    aria-label="Legal and support pages"
-                    className="order-3 flex w-full items-center gap-1 overflow-x-auto rounded-full border border-[#DFCBB0] bg-[#FFF9F0]/95 p-1 shadow-[0_6px_18px_-12px_rgba(45,26,16,0.22)] backdrop-blur-xs lg:order-2 lg:w-auto dark:border-[#4F382B] dark:bg-[#271912]/95"
-                >
-                    {NAV_TABS.map((tab) => {
-                        const active = tab.key === page;
-                        return (
-                            <Link
-                                key={tab.key}
-                                href={tab.href}
-                                preserveScroll={false}
-                                className={cn(
-                                    'pressable shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150',
-                                    active
-                                        ? 'bg-[#B33F53] text-white shadow-xs'
-                                        : 'text-[#553E30] hover:bg-[#F5E9D6] hover:text-[#2D1A10] dark:text-[#DFC9B4] dark:hover:bg-[#33221A] dark:hover:text-[#FFF1E0]',
-                                )}
-                            >
-                                {tab.label}
-                            </Link>
-                        );
-                    })}
-                </nav>
+                <div className="order-3 flex w-full justify-center lg:order-2 lg:w-auto lg:justify-self-center">
+                    <nav
+                        aria-label="Legal and support pages"
+                        className="no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#DFCBB0] bg-[#FFF9F0]/95 p-1 shadow-[0_6px_18px_-12px_rgba(45,26,16,0.22)] backdrop-blur-xs dark:border-[#4F382B] dark:bg-[#271912]/95"
+                    >
+                        {NAV_TABS.map((tab) => {
+                            const active = tab.key === page;
+                            return (
+                                <Link
+                                    key={tab.key}
+                                    href={tab.href}
+                                    preserveScroll={false}
+                                    className={cn(
+                                        'pressable shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150',
+                                        active
+                                            ? 'bg-[#B33F53] text-white shadow-xs'
+                                            : 'text-[#553E30] hover:bg-[#F5E9D6] hover:text-[#2D1A10] dark:text-[#DFC9B4] dark:hover:bg-[#33221A] dark:hover:text-[#FFF1E0]',
+                                    )}
+                                >
+                                    {tab.label}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                </div>
 
-                <div className="order-2 flex items-center gap-2 lg:order-3">
+                <div className="order-2 flex items-center gap-2 lg:order-3 lg:justify-self-end">
                     <Button
                         type="button"
                         variant="ghost"
