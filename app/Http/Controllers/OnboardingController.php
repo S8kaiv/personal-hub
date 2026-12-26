@@ -124,7 +124,7 @@ class OnboardingController extends Controller
             if ($firstTask !== '') {
                 $user->tasks()->create([
                     'title' => $firstTask,
-                    'due_date' => now()->toDateString(),
+                    'due_date' => $user->localNow()->toDateString(),
                     'priority' => Priority::Medium,
                     'status' => WorkStatus::Todo,
                     'recurrence' => TaskRecurrence::None,

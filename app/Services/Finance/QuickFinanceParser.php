@@ -209,7 +209,7 @@ class QuickFinanceParser
             'transfer_account_id' => $transferAccountId,
             'finance_category_id' => $categoryId,
             'description' => Str::limit($description, 160, ''),
-            'occurred_on' => now()->toDateString(),
+            'occurred_on' => $user->localNow()->toDateString(),
             'notes' => $notes,
         ];
     }

@@ -26,8 +26,9 @@ class DashboardController extends Controller
         $widgetLimit = (int) config('hub.dashboard.widget_limit');
         $xpFeedLimit = (int) config('hub.dashboard.xp_feed_limit');
         $summaryDays = (int) config('hub.dashboard.summary_days');
-        $windowStart = now()->subDays($summaryDays)->startOfDay();
-        $todayYmd = now()->toDateString();
+        $localNow = $user->localNow();
+        $windowStart = $localNow->subDays($summaryDays)->startOfDay()->utc();
+        $todayYmd = $localNow->toDateString();
 
         $subjectsCount = $user->subjects()->active()->count();
         $notesCount = $user->notes()->count();
@@ -81,8 +82,8 @@ class DashboardController extends Controller
             ->whereNotNull('transfer_account_id')
             ->sum('amount_cents');
 
-        $monthStart = now()->startOfMonth()->toDateString();
-        $monthEnd = now()->endOfMonth()->toDateString();
+        $monthStart = $localNow->startOfMonth()->toDateString();
+        $monthEnd = $localNow->endOfMonth()->toDateString();
         $budgetedCategories = $user->financeCategories()
             ->where('type', FinanceType::Expense->value)
             ->whereNotNull('monthly_budget_cents')
@@ -110,7 +111,7 @@ class DashboardController extends Controller
         return Inertia::render('dashboard', [
             'gamification' => $gamification->progress($user),
             'earnedXpToday' => (int) $user->xpLogs()
-                ->where('created_at', '>=', now()->startOfDay())
+                ->where('created_at', '>=', $localNow->startOfDay()->utc())
                 ->sum('xp_amount'),
             'isNewUser' => $isNewUser,
             'subjectsCount' => $subjectsCount,

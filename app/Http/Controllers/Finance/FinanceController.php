@@ -26,7 +26,7 @@ class FinanceController extends Controller
         $rawMonth = $request->string('month')->toString();
         $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $rawMonth) === 1
             ? $rawMonth
-            : now()->format('Y-m');
+            : $user->localNow()->format('Y-m');
 
         $monthStart = Carbon::createFromFormat('Y-m-d', "{$month}-01")->toDateString();
         $monthEnd = Carbon::createFromFormat('Y-m-d', "{$month}-01")->endOfMonth()->toDateString();
@@ -99,82 +99,63 @@ class FinanceController extends Controller
             ->orderBy('name')
             ->get();
 
-        $monthTxBase = fn () => $user->financeTransactions()
-            ->whereBetween('occurred_on', [$monthStart, $monthEnd]);
+        $isWalletUpdateSql = "(description LIKE 'Balance update (%' OR description LIKE 'Starting balance (%')";
+        $isNotWalletUpdateSql = "(description NOT LIKE 'Balance update (%' AND description NOT LIKE 'Starting balance (%')";
 
         if ($selectedAccount !== null) {
             $selectedId = $selectedAccount->id;
-
-            $incomeCents = (int) $monthTxBase()
-                ->where(function ($q) use ($selectedId): void {
-                    $q->where(fn ($in) => $in->where('type', FinanceType::Income->value)->where('finance_account_id', $selectedId))
-                        ->orWhere(fn ($in) => $in->where('type', FinanceType::Transfer->value)->where('transfer_account_id', $selectedId));
-                })
-                ->sum('amount_cents');
-
-            $expenseCents = (int) $monthTxBase()
-                ->whereIn('type', [FinanceType::Expense->value, FinanceType::Transfer->value])
-                ->where('finance_account_id', $selectedId)
-                ->sum('amount_cents');
+            $agg = $user->financeTransactions()
+                ->whereBetween('occurred_on', [$monthStart, $monthEnd])
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN (type = 'income' AND finance_account_id = ?) OR (type = 'transfer' AND transfer_account_id = ?) THEN amount_cents ELSE 0 END), 0) AS income_cents,
+                    COALESCE(SUM(CASE WHEN type IN ('expense', 'transfer') AND finance_account_id = ? THEN amount_cents ELSE 0 END), 0) AS expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'income' AND finance_category_id IS NULL AND finance_account_id = ? AND {$isWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS wallet_update_income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' AND finance_category_id IS NULL AND finance_account_id = ? AND {$isWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS wallet_update_expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'income' AND finance_category_id IS NULL AND finance_account_id = ? AND {$isNotWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS uncategorized_income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' AND finance_category_id IS NULL AND finance_account_id = ? AND {$isNotWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS uncategorized_expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'transfer' AND transfer_account_id = ? THEN amount_cents ELSE 0 END), 0) AS transfer_in_cents,
+                    COALESCE(SUM(CASE WHEN type = 'transfer' AND finance_account_id = ? THEN amount_cents ELSE 0 END), 0) AS transfer_out_cents
+                ", array_fill(0, 9, $selectedId))
+                ->first();
         } elseif ($accounts->isNotEmpty()) {
             // Sync monthly money-in / money-out strictly with active wallets (excluding unlinked / removed-wallet rows)
-            $incomeCents = (int) $monthTxBase()
-                ->where(function ($q): void {
-                    $q->where(fn ($in) => $in->where('type', FinanceType::Income->value)->whereNotNull('finance_account_id'))
-                        ->orWhere(fn ($in) => $in->where('type', FinanceType::Transfer->value)->whereNull('finance_account_id')->whereNotNull('transfer_account_id'));
-                })
-                ->sum('amount_cents');
-
-            $expenseCents = (int) $monthTxBase()
-                ->where(function ($q): void {
-                    $q->where(fn ($out) => $out->where('type', FinanceType::Expense->value)->whereNotNull('finance_account_id'))
-                        ->orWhere(fn ($out) => $out->where('type', FinanceType::Transfer->value)->whereNotNull('finance_account_id')->whereNull('transfer_account_id'));
-                })
-                ->sum('amount_cents');
+            $agg = $user->financeTransactions()
+                ->whereBetween('occurred_on', [$monthStart, $monthEnd])
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN (type = 'income' AND finance_account_id IS NOT NULL) OR (type = 'transfer' AND finance_account_id IS NULL AND transfer_account_id IS NOT NULL) THEN amount_cents ELSE 0 END), 0) AS income_cents,
+                    COALESCE(SUM(CASE WHEN (type = 'expense' AND finance_account_id IS NOT NULL) OR (type = 'transfer' AND finance_account_id IS NOT NULL AND transfer_account_id IS NULL) THEN amount_cents ELSE 0 END), 0) AS expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'income' AND finance_category_id IS NULL AND finance_account_id IS NOT NULL AND {$isWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS wallet_update_income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' AND finance_category_id IS NULL AND finance_account_id IS NOT NULL AND {$isWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS wallet_update_expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'income' AND finance_category_id IS NULL AND finance_account_id IS NOT NULL AND {$isNotWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS uncategorized_income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' AND finance_category_id IS NULL AND finance_account_id IS NOT NULL AND {$isNotWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS uncategorized_expense_cents,
+                    0 AS transfer_in_cents,
+                    0 AS transfer_out_cents
+                ")
+                ->first();
         } else {
-            $incomeCents = (int) $monthTxBase()
-                ->where('type', FinanceType::Income->value)
-                ->sum('amount_cents');
-
-            $expenseCents = (int) $monthTxBase()
-                ->where('type', FinanceType::Expense->value)
-                ->sum('amount_cents');
+            $agg = $user->financeTransactions()
+                ->whereBetween('occurred_on', [$monthStart, $monthEnd])
+                ->selectRaw("
+                    COALESCE(SUM(CASE WHEN type = 'income' THEN amount_cents ELSE 0 END), 0) AS income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_cents ELSE 0 END), 0) AS expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'income' AND finance_category_id IS NULL AND {$isWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS wallet_update_income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' AND finance_category_id IS NULL AND {$isWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS wallet_update_expense_cents,
+                    COALESCE(SUM(CASE WHEN type = 'income' AND finance_category_id IS NULL AND {$isNotWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS uncategorized_income_cents,
+                    COALESCE(SUM(CASE WHEN type = 'expense' AND finance_category_id IS NULL AND {$isNotWalletUpdateSql} THEN amount_cents ELSE 0 END), 0) AS uncategorized_expense_cents,
+                    0 AS transfer_in_cents,
+                    0 AS transfer_out_cents
+                ")
+                ->first();
         }
 
-        $walletUpdatesQuery = fn (FinanceType $type) => $monthTxBase()
-            ->where('type', $type->value)
-            ->whereNull('finance_category_id')
-            ->tap($applyWalletScope)
-            ->where(function ($q): void {
-                $q->where('description', 'like', 'Balance update (%')
-                    ->orWhere('description', 'like', 'Starting balance (%');
-            });
-
-        $uncategorizedQuery = fn (FinanceType $type) => $monthTxBase()
-            ->where('type', $type->value)
-            ->whereNull('finance_category_id')
-            ->tap($applyWalletScope)
-            ->where(function ($q): void {
-                $q->where('description', 'not like', 'Balance update (%')
-                    ->where('description', 'not like', 'Starting balance (%');
-            });
-
-        $walletUpdateIncomeCents = (int) $walletUpdatesQuery(FinanceType::Income)->sum('amount_cents');
-        $walletUpdateExpenseCents = (int) $walletUpdatesQuery(FinanceType::Expense)->sum('amount_cents');
-        $uncategorizedIncomeCents = (int) $uncategorizedQuery(FinanceType::Income)->sum('amount_cents');
-        $uncategorizedExpenseCents = (int) $uncategorizedQuery(FinanceType::Expense)->sum('amount_cents');
-        $transferInCents = $selectedAccount !== null
-            ? (int) $monthTxBase()
-                ->where('type', FinanceType::Transfer->value)
-                ->where('transfer_account_id', $selectedAccount->id)
-                ->sum('amount_cents')
-            : 0;
-        $transferOutCents = $selectedAccount !== null
-            ? (int) $monthTxBase()
-                ->where('type', FinanceType::Transfer->value)
-                ->where('finance_account_id', $selectedAccount->id)
-                ->sum('amount_cents')
-            : 0;
+        $incomeCents = (int) ($agg->income_cents ?? 0);
+        $expenseCents = (int) ($agg->expense_cents ?? 0);
+        $walletUpdateIncomeCents = (int) ($agg->wallet_update_income_cents ?? 0);
+        $walletUpdateExpenseCents = (int) ($agg->wallet_update_expense_cents ?? 0);
+        $uncategorizedIncomeCents = (int) ($agg->uncategorized_income_cents ?? 0);
+        $uncategorizedExpenseCents = (int) ($agg->uncategorized_expense_cents ?? 0);
+        $transferInCents = (int) ($agg->transfer_in_cents ?? 0);
+        $transferOutCents = (int) ($agg->transfer_out_cents ?? 0);
 
         $budgetedCategories = $categories
             ->where('type', FinanceType::Expense)

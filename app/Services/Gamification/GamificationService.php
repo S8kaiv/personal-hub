@@ -94,14 +94,14 @@ class GamificationService
             $newTotalXp = ((int) $lockedUser->total_xp) + $xp;
             $newLevel = $this->levelForXp($newTotalXp);
 
-            $today = now()->startOfDay();
+            $today = $lockedUser->localNow()->startOfDay();
             $lastActive = $lockedUser->last_activity_date;
 
             if ($lastActive === null) {
                 $newStreak = 1;
             } elseif ($lastActive->isSameDay($today)) {
                 $newStreak = max(1, (int) $lockedUser->current_streak);
-            } elseif ($lastActive->isSameDay($today->copy()->subDay())) {
+            } elseif ($lastActive->isSameDay($today->subDay())) {
                 $newStreak = ((int) $lockedUser->current_streak) + 1;
             } else {
                 $newStreak = 1;
@@ -154,13 +154,14 @@ class GamificationService
             ];
 
             // Roll back today's streak bump if no other XP logs remain for today.
-            $today = now()->startOfDay();
+            $tz = $lockedUser->localTimezone();
+            $today = $lockedUser->localNow()->startOfDay();
             if (
                 $lockedUser->last_activity_date !== null
                 && $lockedUser->last_activity_date->isSameDay($today)
                 && ! XpLog::query()
                     ->where('user_id', $lockedUser->id)
-                    ->where('created_at', '>=', $today)
+                    ->where('created_at', '>=', $today->utc())
                     ->exists()
             ) {
                 $previousLog = XpLog::query()
@@ -168,8 +169,8 @@ class GamificationService
                     ->latest('created_at')
                     ->first(['created_at']);
 
-                $previousDate = $previousLog?->created_at?->copy()->startOfDay();
-                $rolledStreak = $previousDate !== null && $previousDate->isSameDay($today->copy()->subDay())
+                $previousDate = $previousLog?->created_at?->copy()->setTimezone($tz)->startOfDay();
+                $rolledStreak = $previousDate !== null && $previousDate->isSameDay($today->subDay())
                     ? max(1, ((int) $lockedUser->current_streak) - 1)
                     : 0;
 

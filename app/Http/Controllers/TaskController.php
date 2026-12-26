@@ -22,7 +22,7 @@ class TaskController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $today = now()->toDateString();
+        $today = $user->localNow()->toDateString();
         $rawView = $request->string('view')->toString();
         $view = in_array($rawView, self::VALID_VIEWS, true) ? $rawView : 'today';
 
@@ -177,7 +177,7 @@ class TaskController extends Controller
             'status' => ['required', Rule::enum(WorkStatus::class)],
         ]);
 
-        if ($validated['status'] === WorkStatus::Completed->value && $task->isLockedForCompletion()) {
+        if ($validated['status'] === WorkStatus::Completed->value && $task->isLockedForCompletion($request->user()->localNow())) {
             return back()->with(
                 'error',
                 "This recurring task unlocks on {$task->due_date->toFormattedDateString()}.",

@@ -21,16 +21,21 @@ class Task extends Model
         return (int) config('hub.xp.task');
     }
 
-    public static function isFutureRecurringDate(TaskRecurrence $recurrence, ?CarbonInterface $dueDate): bool
-    {
+    public static function isFutureRecurringDate(
+        TaskRecurrence $recurrence,
+        ?CarbonInterface $dueDate,
+        ?CarbonInterface $referenceNow = null,
+    ): bool {
+        $today = ($referenceNow ?? now())->toDateString();
+
         return $recurrence !== TaskRecurrence::None
             && $dueDate !== null
-            && $dueDate->copy()->startOfDay()->greaterThan(now()->startOfDay());
+            && $dueDate->toDateString() > $today;
     }
 
-    public function isLockedForCompletion(): bool
+    public function isLockedForCompletion(?CarbonInterface $referenceNow = null): bool
     {
-        return self::isFutureRecurringDate($this->recurrence, $this->due_date);
+        return self::isFutureRecurringDate($this->recurrence, $this->due_date, $referenceNow);
     }
 
     protected $fillable = [

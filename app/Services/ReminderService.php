@@ -17,7 +17,7 @@ class ReminderService
      */
     public function syncForUser(User $user, bool $sendDigestEmail = false, bool $forceDigest = false): array
     {
-        $tz = $this->resolveTimezone($user->timezone);
+        $tz = $user->localTimezone();
         $now = CarbonImmutable::now($tz);
         $today = $now->toDateString();
 
@@ -183,14 +183,5 @@ class ReminderService
             'created' => count($candidates),
             'digest_sent' => $digestSent,
         ];
-    }
-
-    private function resolveTimezone(?string $timezone): string
-    {
-        if ($timezone && in_array($timezone, timezone_identifiers_list(), true)) {
-            return $timezone;
-        }
-
-        return (string) config('app.timezone', 'UTC');
     }
 }
