@@ -7,6 +7,7 @@ use App\Http\Controllers\Finance\FinanceAccountController;
 use App\Http\Controllers\Finance\FinanceCategoryController;
 use App\Http\Controllers\Finance\FinanceController;
 use App\Http\Controllers\NoteController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\StudySessionController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\TaskController;
@@ -18,6 +19,10 @@ Route::get('/', function () {
 })->name('home');
 
 Route::middleware(['auth'])->group(function () {
+    Route::get('onboarding', [OnboardingController::class, 'show'])->name('onboarding.show');
+    Route::post('onboarding', [OnboardingController::class, 'store'])->name('onboarding.store');
+    Route::post('onboarding/skip', [OnboardingController::class, 'skip'])->name('onboarding.skip');
+
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
     Route::resource('subjects', SubjectController::class)
