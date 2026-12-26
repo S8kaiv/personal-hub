@@ -37,6 +37,7 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
     const frameRef = useRef<HTMLDivElement | null>(null);
     const trackersRef = useRef<LedgeTrackers | null>(null);
     const transitionTlRef = useRef<gsap.core.Timeline | null>(null);
+    const blinkTlRef = useRef<gsap.core.Timeline | null>(null);
     const modeRef = useRef<MascotMode>(mode);
     const prevPoseRef = useRef<PoseKey>(modeToPose(mode));
     const reducedMotionRef = useRef(false);
@@ -63,8 +64,6 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
         if (!root) return;
 
         const mm = gsap.matchMedia();
-        let blinkTimer: number | null = null;
-        let pointerHandler: ((e: PointerEvent) => void) | null = null;
 
         mm.add(
             {
@@ -83,6 +82,8 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
                 const peekMotion = q('#pose-peek-motion');
 
                 const ledgeChar = q('#ledge-character');
+                const ledgeEyes = q('#ledge-eyes');
+                const ledgeEyesClosed = q('#ledge-eyes-closed');
                 const ledgeEyeL = q('#ledge-eye-left');
                 const ledgeEyeR = q('#ledge-eye-right');
                 const ledgeBeret = q('#ledge-beret');
@@ -102,8 +103,10 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
                 gsap.set([coverMotion, peekMotion], { svgOrigin: '362 695' });
 
                 if (ledgeChar) gsap.set(ledgeChar, { svgOrigin: '352 695' });
-                if (ledgeEyeL) gsap.set(ledgeEyeL, { svgOrigin: '289 299' });
-                if (ledgeEyeR) gsap.set(ledgeEyeR, { svgOrigin: '435 325' });
+                if (ledgeEyes) gsap.set(ledgeEyes, { autoAlpha: 1 });
+                if (ledgeEyesClosed) gsap.set(ledgeEyesClosed, { autoAlpha: 0 });
+                if (ledgeEyeL) gsap.set(ledgeEyeL, { svgOrigin: '289 299', scaleY: 1 });
+                if (ledgeEyeR) gsap.set(ledgeEyeR, { svgOrigin: '435 325', scaleY: 1 });
                 if (ledgeBeret) gsap.set(ledgeBeret, { svgOrigin: '504 152' });
                 if (ledgeDrip) gsap.set(ledgeDrip, { svgOrigin: '526 246' });
 
@@ -176,35 +179,54 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
                     );
                 }
 
-                // Natural organic blink (occasional double-blink) while visible in ledge pose
+                // Natural organic blink using the dedicated closed-eyes SVG layer (never sticks shut)
+                let blinkTimer: number | null = null;
                 let blinkCount = 0;
+                const resetEyesOpen = () => {
+                    blinkTlRef.current?.kill();
+                    blinkTlRef.current = null;
+                    if (ledgeEyes) gsap.set(ledgeEyes, { autoAlpha: 1 });
+                    if (ledgeEyesClosed) gsap.set(ledgeEyesClosed, { autoAlpha: 0 });
+                    if (ledgeEyeL && ledgeEyeR) {
+                        gsap.set([ledgeEyeL, ledgeEyeR], { scaleY: 1 });
+                    }
+                };
+
+                const appendBlinkBeat = (tl: gsap.core.Timeline, offset = 0) => {
+                    if (!ledgeEyeL || !ledgeEyeR) return;
+                    const eyes = [ledgeEyeL, ledgeEyeR];
+                    if (ledgeEyes && ledgeEyesClosed) {
+                        tl.fromTo(eyes, { scaleY: 1 }, { scaleY: 0.16, duration: 0.05, ease: 'power2.in' }, offset)
+                            .set(ledgeEyes, { autoAlpha: 0 })
+                            .set(ledgeEyesClosed, { autoAlpha: 1 })
+                            .set(ledgeEyesClosed, { autoAlpha: 0 }, '+=0.095')
+                            .set(ledgeEyes, { autoAlpha: 1 })
+                            .fromTo(eyes, { scaleY: 0.22 }, { scaleY: 1, duration: 0.08, ease: 'power2.out' });
+                    } else {
+                        tl.fromTo(eyes, { scaleY: 1 }, { scaleY: 0.06, duration: 0.075, ease: 'power2.in' }, offset).to(
+                            eyes,
+                            { scaleY: 1, duration: 0.09, ease: 'power2.out' },
+                        );
+                    }
+                };
+
                 const scheduleBlink = () => {
                     const delayMs = 3100 + Math.random() * 2300;
                     blinkTimer = window.setTimeout(() => {
-                        if (ledgeEyeL && ledgeEyeR && modeToPose(modeRef.current) === 'ledge') {
+                        if (
+                            !document.hidden &&
+                            ledgeEyeL &&
+                            ledgeEyeR &&
+                            modeToPose(modeRef.current) === 'ledge'
+                        ) {
                             blinkCount += 1;
                             const isDouble = blinkCount % 4 === 0;
-                            const tl = gsap.timeline();
-                            tl.to([ledgeEyeL, ledgeEyeR], {
-                                scaleY: 0.06,
-                                duration: 0.075,
-                                ease: 'power2.in',
-                                yoyo: true,
-                                repeat: 1,
-                                overwrite: 'auto',
-                            });
+                            blinkTlRef.current?.kill();
+                            const tl = gsap.timeline({ onInterrupt: resetEyesOpen });
+                            blinkTlRef.current = tl;
+                            appendBlinkBeat(tl, 0);
                             if (isDouble) {
-                                tl.to(
-                                    [ledgeEyeL, ledgeEyeR],
-                                    {
-                                        scaleY: 0.06,
-                                        duration: 0.07,
-                                        ease: 'power2.in',
-                                        yoyo: true,
-                                        repeat: 1,
-                                    },
-                                    '+=0.08',
-                                );
+                                appendBlinkBeat(tl, tl.duration() + 0.09);
                             }
                         }
                         scheduleBlink();
@@ -212,8 +234,13 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
                 };
                 scheduleBlink();
 
+                const handleVisibility = () => {
+                    if (!document.hidden) resetEyesOpen();
+                };
+                document.addEventListener('visibilitychange', handleVisibility);
+
                 // Desktop cursor gaze tracking during idle
-                pointerHandler = (e: PointerEvent) => {
+                const pointerHandler = (e: PointerEvent) => {
                     if (modeRef.current !== 'idle') return;
                     const rect = root.getBoundingClientRect();
                     const cx = rect.left + rect.width * 0.5;
@@ -223,14 +250,20 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
                     applyGaze(nx, ny);
                 };
                 window.addEventListener('pointermove', pointerHandler, { passive: true });
+
+                return () => {
+                    if (blinkTimer !== null) window.clearTimeout(blinkTimer);
+                    resetEyesOpen();
+                    document.removeEventListener('visibilitychange', handleVisibility);
+                    window.removeEventListener('pointermove', pointerHandler);
+                };
             },
             root,
         );
 
         return () => {
             transitionTlRef.current?.kill();
-            if (blinkTimer !== null) window.clearTimeout(blinkTimer);
-            if (pointerHandler) window.removeEventListener('pointermove', pointerHandler);
+            blinkTlRef.current?.kill();
             trackersRef.current = null;
             mm.revert();
         };
@@ -413,6 +446,18 @@ export function PancakeAuthMascot({ mode, lookProgress = 0.5, errorTick = 0 }: P
         // Case 3: COVER or PEEK -> LEDGE — lower behind card lip, fingers land back cleanly on ledge
         const fromEl = getContainer(prevPose);
         const fromM = getMotion(prevPose);
+        const ledgeEyes = q('#ledge-eyes');
+        const ledgeEyesClosed = q('#ledge-eyes-closed');
+        const ledgeEyeL = q('#ledge-eye-left');
+        const ledgeEyeR = q('#ledge-eye-right');
+
+        // Guarantee eyes are wide open when landing back on the ledge
+        blinkTlRef.current?.kill();
+        if (ledgeEyes) gsap.set(ledgeEyes, { autoAlpha: 1 });
+        if (ledgeEyesClosed) gsap.set(ledgeEyesClosed, { autoAlpha: 0 });
+        if (ledgeEyeL && ledgeEyeR) {
+            gsap.set([ledgeEyeL, ledgeEyeR], { scaleY: 1 });
+        }
 
         // 1) Lower cleanly behind the y=695 clip mask
         tl.to(fromM, { y: 16, scaleY: 0.95, scaleX: 1.02, duration: 0.095, ease: 'power2.in' }, 0);
